@@ -42,4 +42,4 @@ cd public && python3 -m http.server 8000
 
 ## 샘플 출처
 
-악기 샘플은 [FluidR3_GM](https://github.com/gleitz/midi-js-soundfonts) 사운드폰트(MIT/CC BY 3.0)에서 추출했어요.
+악기 샘플은 Frank Wen의 FluidR3_GM 사운드폰트를 [gleitz/midi-js-soundfonts](https://github.com/gleitz/midi-js-soundfonts)가 mp3로 바꾼 것에서 일부를 추출했어요. 라이선스: [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
