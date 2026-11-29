@@ -6,6 +6,7 @@
 - **자유 마디**: 음을 넣고 빼도 마디가 4박에 묶이지 않음(박 안 맞는 마디 표시). '마디 정리'가 흐름대로 다시 나누기·못갖춘마디·쉼표 채우기 중 추천
 - **멜로디 → 코드**: 기본 / 세련됨 / 재즈 세 가지 진행 추천, 마디당 코드 1~2개
 - **코드 → 멜로디**: 코드 진행(`Dm7 G7 | Cmaj7 | …`)으로 멜로디 후보 3개
+- **음원 → 악보**: 음원 파일이나 들리는 음악을 녹음 → AI(HTDemucs, WebGPU)로 노래·드럼·베이스·그 밖 악기로 나누기 → 박 추적·마디 첫 박·조성·코드(크로마+베이스 Viterbi)·노래 멜로디(YIN)를 찾아 새 곡으로. 모든 처리는 기기 안에서
 - **허밍 → 악보**: 마이크 녹음(메트로놈 카운트인) 또는 오디오 파일 → 음높이 분석(YIN) → 박자 격자에 맞춰 악보로. 녹음 지연 측정(스피커 → 마이크 클릭)과 박 자동 맞춤
 - **내 곡**: 여러 곡 저장·복제·삭제, 백업 파일(.json) 저장·불러오기
 - **기기 동기화**: 16자 동기화 코드를 넣은 기기끼리 곡 자동 맞춤 (Pages Functions + D1)
@@ -22,6 +23,8 @@
 public/
   index.html            앱 전체 (HTML·CSS·JS 한 파일)
   samples/*.mp3         악기 샘플 (FluidR3 GM 사운드폰트에서 추출)
+  sep-worker.js         소리 나누기 워커 (onnxruntime-web은 jsDelivr, 모델은 Hugging Face에서 처음 한 번 받아 Cache API에 저장)
+  vendor/demucs-web/    demucs-web 소스(MIT)
   sw.js                 서비스 워커 (오프라인, 캐시 이름 = 버전)
   manifest.webmanifest  홈 화면에 추가용
   icon.svg, icon-*.png
@@ -60,6 +63,10 @@ npx wrangler pages dev public --d1 DB          # 동기화 API까지
 ```
 
 마이크는 `localhost`나 HTTPS 주소에서만 켜져요.
+
+## 출처
+
+- 소리 나누기: Meta [HTDemucs](https://github.com/facebookresearch/demucs)(MIT) → [demucs-web](https://github.com/timcsy/demucs-web)(MIT, ONNX 모델 `timcsy/demucs-web-onnx`) → [ONNX Runtime Web](https://github.com/microsoft/onnxruntime)(MIT)
 
 ## 샘플 출처
 
