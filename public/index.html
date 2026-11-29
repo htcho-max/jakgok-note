@@ -100,6 +100,11 @@ textarea{width:100%;height:80px;font:12px ui-monospace,monospace;border:1px soli
 .pbar i{display:block;height:100%;width:0;background:var(--accent);transition:width .3s}
 .aprog{margin-top:10px;border:1px solid var(--line);border-radius:12px;padding:10px;background:#fff}
 .aprog[hidden]{display:none}
+.cards{grid-template-columns:minmax(0,1fr)}
+.card{min-width:0}
+.pview{margin:8px 0;min-width:0;max-width:100%}
+.pscroll{max-width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:#fff;margin-top:4px;-webkit-overflow-scrolling:touch}
+.pscroll canvas{display:block;cursor:pointer}
 .chordline{font-weight:600;font-size:13px;margin-bottom:6px;word-break:keep-all}
 #srcRec.rec{background:var(--play);border-color:var(--play);color:#fff}
 header .ttl{min-width:0}
@@ -1347,7 +1352,7 @@ function transcribe(x16,opts){
   const phase=(!opts.alignFirst&&opts.autoPhase)?bestPhase(pn.notes,e):0;
   const t0=opts.alignFirst?pn.notes[0].s:phase;
   const ev=quantize(pn.notes,e,opts.grid,t0);
-  return {measures:eventsToMeasures(ev),notes:pn.notes,frames,dev:pn.dev,phase};
+  return {measures:eventsToMeasures(ev),notes:pn.notes,frames,dev:pn.dev,phase,track:toTrackArr(frames),secNotes:pn.notes.map(n=>({s:n.s,e:n.e,m:n.m-pn.shift}))};
 }
 
 /* ----- 두드러진 선율 찾기 (0.8: 배음 합 + 경로 추적, 떨림에 강한 음 나누기) ----- */
@@ -1452,7 +1457,62 @@ function melSegment(m,hop,energy,{minlen=0.08,W=9,thr=0.5,need=4,dip=0.4}={}){
 // 16kHz 모노 → 음 목록 [{s,e,p}] (초, 소수 MIDI)
 function melodyNotes(x16){
   const {frames,energy}=melPeaks(x16); const S=melSalience(frames); const m=melTrack(S,frames.length,energy);
-  return {notes:melSegment(m,MEL.HOP/MEL.SR,energy),track:m};
+  return {notes:melFixOctaves(melSegment(m,MEL.HOP/MEL.SR,energy)),track:m};
+}
+
+/* ----- 찾은 음 확인: 부른 음높이 곡선 + 찾은 음 + 같이 듣기 (0.9) ----- */
+// 혼자 옥타브 튄 음: 앞뒤 4음(길이 가중 중앙값)과 7반음 넘게 떨어졌는데 ±12하면 5반음 안이면 옮김
+function melFixOctaves(notes,win=4,far=7,near=5){
+  const out=notes.map(n=>({...n}));
+  for(let it=0;it<2;it++) out.forEach((n,i)=>{
+    const nb=[]; for(let j=Math.max(0,i-win);j<=Math.min(out.length-1,i+win);j++) if(j!==i) nb.push(out[j]); if(nb.length<2) return;
+    nb.sort((a,b)=>a.p-b.p); const tot=nb.reduce((a,o)=>a+(o.e-o.s),0); let c=0, med=nb[nb.length-1].p; for(const o of nb){ c+=o.e-o.s; if(c>=tot/2){ med=o.p; break; } }
+    const d=n.p-med; if(Math.abs(d)<=far) return;
+    for(const sh of [-12,12,-24,24]) if(Math.abs(d+sh)<=near&&Math.abs(d+sh)<Math.abs(d)-5){ n.p+=sh; break; } });
+  return out;
+}
+const toTrackArr=m=>Float32Array.from(m,v=>v==null?NaN:v);
+function pitchView(track,secNotes,audioArr,sr){
+  const dur=audioArr.length/sr, hop=MEL.HOP/MEL.SR, t0=MEL.N/2/MEL.SR;
+  const wrap=document.createElement('div'); wrap.className='pview';
+  const head=document.createElement('div'); head.className='muted'; head.textContent='점 = 실제 소리의 음높이, 막대 = 찾은 음. 탭한 곳부터 노래와 찾은 음을 같이 들려줘요.'; wrap.appendChild(head);
+  const sc=document.createElement('div'); sc.className='pscroll'; const cv=document.createElement('canvas'); sc.appendChild(cv); wrap.appendChild(sc);
+  const row=document.createElement('div'); row.className='row'; row.style.marginTop='6px'; wrap.appendChild(row);
+  let pps=60, from=0, raf=0, playId=null;
+  const vals=[]; for(const v of track) if(!isNaN(v)) vals.push(v); secNotes.forEach(n=>vals.push(n.m));
+  const lo=Math.floor((vals.length?pctl(vals,3):55)-2), hi=Math.ceil((vals.length?pctl(vals,97):79)+2);
+  const H=180;
+  function draw(ph){
+    const W=Math.max(sc.clientWidth||300,Math.ceil(dur*pps)), dpr=window.devicePixelRatio||1;
+    if(cv.width!==Math.round(W*dpr)||cv.height!==Math.round(H*dpr)){ cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr); cv.style.width=W+'px'; cv.style.height=H+'px'; }
+    const c=cv.getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0,0,W,H);
+    const y=m=>H-8-(m-lo)/(hi-lo)*(H-16);
+    for(let m=lo;m<=hi;m++){ const pc=((m%12)+12)%12; c.strokeStyle=pc===0?'#d9d3c7':'#f3efe7'; c.lineWidth=1; c.beginPath(); c.moveTo(0,y(m)); c.lineTo(W,y(m)); c.stroke();
+      if(pc===0){ c.fillStyle='#aaa39a'; c.font='10px sans-serif'; for(let x=4;x<W;x+=400) c.fillText('C'+(Math.floor(m/12)-1),x,y(m)-2); } }
+    c.fillStyle='#9a958c'; c.font='10px sans-serif'; for(let s=0;s<dur;s+=5){ const x=s*pps; c.fillRect(x,H-6,1,6); c.fillText(s+'초',x+2,H-1); }
+    secNotes.forEach(n=>{ const x=n.s*pps, w=Math.max(2,(n.e-n.s)*pps), yy=y(n.m); c.fillStyle='rgba(59,63,182,.28)'; c.strokeStyle='#3b3fb6'; c.lineWidth=1.2; c.beginPath(); c.roundRect?c.roundRect(x,yy-4,w,8,3):c.rect(x,yy-4,w,8); c.fill(); c.stroke();
+      if(w>26){ c.fillStyle='#3b3fb6'; c.font='10px sans-serif'; c.fillText(NOTE_KO[((n.m%12)+12)%12]+(Math.floor(n.m/12)-1),x+2,yy-6); } });
+    c.fillStyle='#d2532b';
+    for(let i=0;i<track.length;i++){ const v=track[i]; if(isNaN(v)) continue; const x=(i*hop+t0)*pps; if(x>W) break; c.fillRect(x-0.8,y(v)-0.8,1.6,1.6); }
+    if(ph!=null){ const x=ph*pps; c.fillStyle='#1f1d1a'; c.fillRect(x-1,0,2,H); }
+  }
+  async function playFrom(t){
+    stop(); audio(); await ensureInst(['piano']);
+    const st=AC.currentTime+0.08; const b=AC.createBuffer(1,audioArr.length,sr); b.getChannelData(0).set(audioArr);
+    const src=AC.createBufferSource(); src.buffer=b; const g=AC.createGain(); g.gain.value=0.9; src.connect(g); g.connect(master); src.start(st,t);
+    secNotes.forEach(n=>{ if(n.e<=t) return; const s=Math.max(n.s,t); sampleNote('piano',n.m,st+(s-t),Math.max(0.08,n.e-s),0.45); });
+    const id={}; playId=id; playState={t0:st,total:dur-t,events:[],preview:true,raf:0,last:null,src};
+    const btn=document.getElementById('playBtn'); btn.textContent='■ 정지'; btn.classList.add('playing');
+    const tick=()=>{ if(!playState||playState.src!==src){ draw(null); return; } const ph=t+(AC.currentTime-st); if(ph>=dur){ stop(); draw(null); return; }
+      draw(ph); const x=ph*pps; if(x<sc.scrollLeft+20||x>sc.scrollLeft+sc.clientWidth-40) sc.scrollLeft=Math.max(0,x-60); raf=requestAnimationFrame(tick); };
+    raf=requestAnimationFrame(tick);
+  }
+  cv.addEventListener('click',e=>{ const r=cv.getBoundingClientRect(); from=Math.max(0,(e.clientX-r.left)/pps); playFrom(from); });
+  const mk=(t,f)=>{ const b=document.createElement('button'); b.className='sm'; b.textContent=t; b.onclick=f; row.appendChild(b); };
+  mk('▶ 처음부터 같이 듣기',()=>playFrom(0));
+  mk('－',()=>{ pps=Math.max(15,pps/1.5); draw(null); }); mk('＋',()=>{ pps=Math.min(240,pps*1.5); draw(null); });
+  requestAnimationFrame(()=>draw(null));
+  return wrap;
 }
 
 /* ----- 녹음 ----- */
@@ -1538,6 +1598,7 @@ function showHumResult(){
   card.innerHTML=`<h4>${HUM.label} → 악보<span>${cnt}개 음 · ${res.measures.length}마디 · ♩=${S.tempo}</span></h4>${sparkline(res.measures)}<div class="muted" style="margin-bottom:8px;word-break:keep-all">${names}${cnt>24?' …':''}</div>`;
   const row=document.createElement('div'); row.className='row';
   const mk=(txt,fn,cls)=>{const b=document.createElement('button'); b.textContent=txt; if(cls) b.className=cls; b.onclick=fn; row.appendChild(b); return b;};
+  if(res.track&&res.secNotes) card.appendChild(pitchView(res.track,res.secNotes,HUM.audioBuf.getChannelData(0),HUM.audioBuf.sampleRate));
   mk('▶ 들어보기',()=>play(res.measures,{preview:true,acc:'none'}));
   mk('🔊 원래 소리',()=>{ stop(); const s=AC.createBufferSource(); s.buffer=HUM.audioBuf; s.connect(master); s.start(); playState={t0:AC.currentTime,total:HUM.audioBuf.duration,events:[],preview:true,raf:0,last:null,src:s}; const btn=document.getElementById('playBtn'); btn.textContent='■ 정지'; btn.classList.add('playing'); setTimeout(()=>{ if(playState&&playState.src===s) stop(); },HUM.audioBuf.duration*1000+200); });
   mk('처음부터 바꾸기',()=>{ pushUndo(); S.measures=JSON.parse(JSON.stringify(res.measures)); S.sel=null; S.cursor={m:S.measures.length-1,i:S.measures[S.measures.length-1].notes.length}; renderAll(); window.scrollTo({top:0,behavior:'smooth'}); toast('허밍을 악보로 옮겼어요. 코드 추천도 받아 보세요'); },'primary');
@@ -1975,7 +2036,7 @@ async function analyzeSong(stems,opts,onStage=()=>{}){
   const melSrc=opts.melody==='other'?stems.other:stems.vocals;
   const vb=AC.createBuffer(1,melSrc.length,ASR); vb.getChannelData(0).set(melSrc);
   const x16=await resample16k(vb);
-  const segsN=melodyNotes(x16).notes;
+  const melR=melodyNotes(x16); const segsN=melR.notes;
   // 음 높이 분포까지 합쳐 조성 정하기
   const melHist=new Float32Array(12); segsN.forEach(n=>{ melHist[((Math.round(n.p)%12)+12)%12]+=(n.e-n.s); });
   let tsum=0; for(const v of total) tsum+=v; let msum=0; for(const v of melHist) msum+=v;
@@ -2001,7 +2062,7 @@ async function analyzeSong(stems,opts,onStage=()=>{}){
     const a=nm(A), b=nm(B); m.chord=a&&b&&a!==b?`${a} ${b}`:(a||b); });
   while(measures.length>1){ const l=measures[measures.length-1]; if(!l.chord&&l.notes.every(n=>n.midi==null)) measures.pop(); else break; }
   nBars=measures.length;
-  return {measures,keyIdx,bpm:Math.round(bpm),nBars,notes:notes.length,beats:bt.length,phase,startTime:timeAt(startBeat)};
+  return {measures,keyIdx,bpm:Math.round(bpm),nBars,notes:notes.length,beats:bt.length,phase,startTime:timeAt(startBeat),track:toTrackArr(melR.track),secNotes:notes.map(n=>({s:n.s,e:n.e,m:n.m-((pn&&pn.shift)||0)}))};
 }
 
 /* ----- 음원 → 악보 화면 ----- */
@@ -2082,6 +2143,7 @@ function renderAResult(){
   const how=ALAST.sep?`AI 분리(${ALAST.sepInfo.ep==='webgpu'?'GPU':'CPU'}) ${Math.round(ALAST.sepInfo.ms/1000)}초 · 전체 ${Math.round(ALAST.secs)}초`:'나누지 않고 분석 — 노래와 반주가 섞여 멜로디가 부정확할 수 있어요';
   card.innerHTML=`<h4></h4><div class="muted" style="margin-bottom:6px">${k.name} · ♩=${res.bpm} · ${res.nBars}마디 · 멜로디 음 ${res.notes}개</div><div class="chordline"></div>${sparkline(res.measures)}<div class="muted" style="margin-bottom:8px">${how}</div>`;
   card.querySelector('h4').textContent=name; card.querySelector('.chordline').textContent=chordLine;
+  if(res.track&&res.secNotes){ const src=ALAST.sep?(document.querySelector('#aMel button.on').dataset.v==='other'?ALAST.stems.other:ALAST.stems.vocals):ALAST.mono; card.appendChild(pitchView(res.track,res.secNotes,src,ASR)); }
   const row=document.createElement('div'); row.className='row';
   const mk=(t,f,c)=>{ const b=document.createElement('button'); b.textContent=t; if(c) b.className=c; b.onclick=f; row.appendChild(b); };
   mk('▶ 악보 듣기',()=>play(res.measures,{preview:true,acc:'block',tempo:res.bpm}));
@@ -2126,7 +2188,7 @@ aEl('aClear').addEventListener('click',()=>{ try{ const w=sepWorker(); const h=e
 ['aMel','aGrid'].forEach(id=>aEl(id).addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; aEl(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); }));
 
 /* ================= 내 곡 (여러 곡 저장) ================= */
-const VERSION='0.8.0';
+const VERSION='0.9.0';
 const LIB_KEY='jakgok.songs.v1', CUR_KEY='jakgok.cur';
 let LIB={songs:{},deleted:{}};
 function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
