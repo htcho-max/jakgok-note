@@ -105,6 +105,7 @@ textarea{width:100%;height:80px;font:12px ui-monospace,monospace;border:1px soli
 .pview{margin:8px 0;min-width:0;max-width:100%}
 .pscroll{max-width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:#fff;margin-top:4px;-webkit-overflow-scrolling:touch}
 .pscroll canvas{display:block;cursor:pointer}
+.tipbox{background:#eef0ff;border:1px solid #d3d6fb;color:#2c2f8a;border-radius:10px;padding:8px 10px;font-size:13px;margin-bottom:8px;word-break:keep-all}
 .chordline{font-weight:600;font-size:13px;margin-bottom:6px;word-break:keep-all}
 #srcRec.rec{background:var(--play);border-color:var(--play);color:#fff}
 header .ttl{min-width:0}
@@ -274,9 +275,10 @@ input.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
     </div>
 
     <div id="paneA" style="display:none">
+      <div class="tipbox">더 정확하게: 스피커로 튼 소리를 다시 녹음하면 저음과 노래 바닥음이 빠지고 울림이 섞여요. 원래 음원 파일을 넣거나, 갤럭시 <b>화면 녹화</b>에서 소리 설정을 <b>미디어 소리</b>로 바꿔 녹화한 영상(mp4)을 넣으면 스피커를 거치지 않은 원음 그대로 분석해요.</div>
       <div class="muted">노래나 연주 파일을 넣으면 AI가 노래·드럼·베이스·그 밖의 악기로 소리를 나누고, 노래로 멜로디를, 반주로 박자·조성·코드를 찾아 악보로 만들어요. 모든 처리는 이 기기 안에서 해요. 처음 한 번 AI 모델(약 172MB)을 받으니 와이파이에서 해 주세요.</div>
       <div class="row" style="margin-top:8px">
-        <label class="filebtn strong">음원 파일 열기<input type="file" id="srcFile" accept="audio/*,.mp3,.m4a,.wav,.flac,.ogg,.aac" hidden></label>
+        <label class="filebtn strong">음원 파일 열기<input type="file" id="srcFile" accept="audio/*,video/mp4,video/webm,.mp3,.m4a,.wav,.flac,.ogg,.aac,.mp4" hidden></label>
         <button id="srcRec">🎙 들리는 음악 녹음</button>
       </div>
       <div class="row">
@@ -415,6 +417,9 @@ function spellPc(pc,k){
   }
   if(k.sig===0){ const t={1:[0,1],3:[2,-1],6:[3,1],8:[4,1],10:[6,-1]}[pc]; if(t) return {letter:t[0],alt:t[1]}; }
   const up=sc.find(s=>(s.pc+1)%12===pc), dn=sc.find(s=>(s.pc+11)%12===pc);
+  // E♯·B♯·F♭·C♭처럼 어색한 이름보다 같은 음의 흔한 이름을 먼저 (G장조의 F는 E♯ 아닌 F)
+  const odd=(c,alt)=>c&&((alt===1&&(c.letter===2||c.letter===6))||(alt===-1&&(c.letter===3||c.letter===0))||Math.abs(alt)>1);
+  if(up&&dn){ const ua=up.alt+1, da=dn.alt-1; if(odd(up,ua)&&!odd(dn,da)) return {letter:dn.letter,alt:da}; if(odd(dn,da)&&!odd(up,ua)) return {letter:up.letter,alt:ua}; }
   if(k.sig>0){ if(up&&up.alt<1) return {letter:up.letter,alt:up.alt+1}; if(dn) return {letter:dn.letter,alt:dn.alt-1}; }
   else { if(dn&&dn.alt>-1) return {letter:dn.letter,alt:dn.alt-1}; if(up) return {letter:up.letter,alt:up.alt+1}; }
   return up?{letter:up.letter,alt:up.alt+1}:{letter:dn.letter,alt:dn.alt-1};
@@ -1357,7 +1362,7 @@ function transcribe(x16,opts){
 
 /* ----- 두드러진 선율 찾기 (0.8: 배음 합 + 경로 추적, 떨림에 강한 음 나누기) ----- */
 // 휴대폰 녹음처럼 바닥음이 빠지거나 반주·울림이 섞여도 배음을 모아 음높이를 찾음. 16kHz 모노 입력.
-const MEL={SR:16000,N:1024,NFFT:2048,HOP:160,FMIN:70,FMAX:1100,BINW:10,H:10,ALPHA:0.8,CANDS:8,JUMP:0.12,SWITCH:2.0,UNV:0.6,LEAD:4};
+const MEL={SR:16000,N:1024,NFFT:2048,HOP:160,FMIN:70,FMAX:1100,BINW:10,H:10,ALPHA:0.8,CANDS:8,JUMP:0.12,SWITCH:2.0,UNV:0.6,LEAD:4,LOCW:6,FLOOR:0.25};
 MEL.NB=Math.floor(1200*Math.log2(MEL.FMAX/MEL.FMIN)/MEL.BINW)+1;
 const pctl=(arr,p)=>{ const a=Float64Array.from(arr).sort(); if(!a.length) return 0; const i=(a.length-1)*p/100, lo=Math.floor(i), hi=Math.ceil(i); return a[lo]+(a[hi]-a[lo])*(i-lo); };
 function melPeaks(x){
@@ -1391,13 +1396,17 @@ function melSalience(frames){
 function melTrack(S,T,energy){
   const {NB,CANDS,JUMP,SWITCH,UNV,FMIN,BINW}=MEL;
   const fmax=new Float32Array(T); for(let t=0;t<T;t++){ let m=0; for(let j=0;j<NB;j++) if(S[t*NB+j]>m) m=S[t*NB+j]; fmax[t]=m; }
-  const g=pctl(fmax,90)+1e-9, eref=pctl(energy,90)+1e-9;
+  const G=pctl(fmax,90)+1e-9, eref=pctl(energy,90)+1e-9;
+  // 0.10: 노래 크기가 구간마다 달라도(작게 부르는 1절) 잡히게, 1초 덩어리마다 앞뒤 LOCW초의 90% 백분위를 기준으로(곡 전체의 FLOOR배 아래로는 안 내려감)
+  const B=100, nb=Math.ceil(T/B), gl=new Float64Array(nb);
+  for(let i=0;i<nb;i++){ const a=Math.max(0,(i-MEL.LOCW)*B), b=Math.min(T,(i+MEL.LOCW+1)*B); gl[i]=Math.max(pctl(fmax.subarray(a,b),90),MEL.FLOOR*G); }
+  const gAt=t=>{ const x=(t-B/2)/B; if(x<=0) return gl[0]; if(x>=nb-1) return gl[nb-1]; const i=Math.floor(x); return gl[i]+(gl[i+1]-gl[i])*(x-i); };
   const states=[], back=[]; let prevS=null, prevC=null;
   for(let t=0;t<T;t++){ const row=t*NB; let idx=[];
     for(let j=1;j<NB-1;j++){ const v=S[row+j]; if(v>S[row+j-1]&&v>=S[row+j+1]) idx.push(j); }
     if(idx.length>CANDS){ idx.sort((p,q)=>S[row+p]-S[row+q]); idx=idx.slice(-CANDS); }
     const st=idx.concat([-1]); const el=energy[t]/eref; const cost=new Float64Array(st.length);
-    st.forEach((b,i)=>{ cost[i]=b<0?(-Math.log(UNV)+(el<0.05?Math.log(0.5):0)):(-Math.log(Math.min(1,S[row+b]/g)+1e-6)+(el<0.03?3:0)); });
+    const g=gAt(t); st.forEach((b,i)=>{ cost[i]=b<0?(-Math.log(UNV)+(el<0.05?Math.log(0.5):0)):(-Math.log(Math.min(1,S[row+b]/g)+1e-6)+(el<0.03?3:0)); });
     if(!prevS){ states.push(st); back.push(new Int16Array(st.length).fill(-1)); prevS=st; prevC=cost; continue; }
     const bk=new Int16Array(st.length), nc=new Float64Array(st.length);
     st.forEach((b,i)=>{ let best=1e18,bj=0; for(let j=0;j<prevS.length;j++){ const pb=prevS[j]; const tr=(b<0&&pb<0)?0:(b<0||pb<0)?SWITCH:JUMP*Math.abs(b-pb)/10; const v=prevC[j]+tr; if(v<best){best=v;bj=j;} } nc[i]=best+cost[i]; bk[i]=bj; });
@@ -2057,6 +2066,13 @@ async function analyzeSong(stems,opts,onStage=()=>{}){
     cf.frames.forEach((fr,f)=>{ const t=cf.t0+f/cf.fps; if(t>=a&&t<b){ for(let p=0;p<12;p++) c[p]+=fr.c[p]; e+=fr.e; n++; } });
     const bh=new Float32Array(12); bp.forEach(x=>{ if(x.t>=a&&x.t<b&&x.pc!=null) bh[x.pc]+=1; });
     halfs.push({c,b:bh,on:n>0&&e/n>eMean*0.12}); }
+  // 0.10: 곡 내내 깔린 소리(지속음·잡음)는 코드 판단에서 뺌 — 음이름마다 구간 비율의 중앙값을 빼고 남은 것으로
+  { const on=halfs.filter(h=>h.on); if(on.length>=6){ const norm=v=>{ let s=0; for(const x of v) s+=x; return s>0?v.map(x=>x/s):v; };
+      const medOf=key=>Array.from({length:12},(_,p)=>median(on.map(h=>norm(Array.from(h[key]))[p])));
+      const mc=medOf('c'), mb=medOf('b');
+      halfs.forEach(h=>{ if(!h.on) return; const c=norm(Array.from(h.c)), c2=c.map((v,p)=>Math.max(0,v-0.8*mc[p])); const r=c2.reduce((a,b)=>a+b,0);
+        if(r>0.15) h.c=Float32Array.from(c2);
+        const bs=h.b.reduce((a,b)=>a+b,0); if(bs>0){ const b=norm(Array.from(h.b)), b2=b.map((v,p)=>Math.max(0,v-0.8*mb[p])); if(b2.reduce((a,x)=>a+x,0)>0.15) h.b=Float32Array.from(b2.map(v=>v*bs)); } }); } }
   const chords=detectChords(halfs,k);
   measures.forEach((m,i)=>{ const A=chords[2*i], B=chords[2*i+1]; const nm=c=>c?pcName(c.root,k)+c.q:'';
     const a=nm(A), b=nm(B); m.chord=a&&b&&a!==b?`${a} ${b}`:(a||b); });
@@ -2167,7 +2183,7 @@ function renderAResult(){
 }
 aEl('srcFile').addEventListener('change',async e=>{
   const f=e.target.files&&e.target.files[0]; e.target.value=''; if(!f) return;
-  audio(); try{ const buf=await decode(await f.arrayBuffer()); analyzeSource(f.name,buf); }catch(err){ toast('이 파일은 열 수 없어요 (mp3, m4a, wav 등)'); }
+  audio(); try{ const buf=await decode(await f.arrayBuffer()); analyzeSource(f.name,buf); }catch(err){ toast('이 파일은 열 수 없어요 (mp3, m4a, wav, 화면 녹화 mp4 등)'); }
 });
 aEl('srcRec').addEventListener('click',async()=>{
   const b=aEl('srcRec');
@@ -2188,7 +2204,7 @@ aEl('aClear').addEventListener('click',()=>{ try{ const w=sepWorker(); const h=e
 ['aMel','aGrid'].forEach(id=>aEl(id).addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; aEl(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); }));
 
 /* ================= 내 곡 (여러 곡 저장) ================= */
-const VERSION='0.9.0';
+const VERSION='0.10.0';
 const LIB_KEY='jakgok.songs.v1', CUR_KEY='jakgok.cur';
 let LIB={songs:{},deleted:{}};
 function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
