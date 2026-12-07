@@ -277,7 +277,8 @@ input[type=range]{width:100%;margin:0;accent-color:var(--acc);height:22px}
 
 <script>
 'use strict';
-const VERSION='0.3.0';
+let OPEN_IMPORT=false;
+const VERSION='0.3.1';
 const $=s=>document.querySelector(s);
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
@@ -858,12 +859,13 @@ async function projectsSheet(){await saveProject();const all=(await idb.all('pro
   openSheet(`<h3>프로젝트</h3><p>녹음은 이 기기의 브라우저 안에 저장됩니다. 브라우저 데이터를 지우면 함께 지워지니, 완성한 곡은 "곡 보내기"로 꼭 파일로 남겨 두세요.</p>
   <div class="row" style="margin:12px 0"><button class="btn pri" id="pNew">새 프로젝트</button><button class="btn" id="pRen">이름 바꾸기</button></div>
   <h5>백업 파일</h5><p>녹음까지 담은 프로젝트를 파일 하나로 내보내 두거나, 다른 기기로 옮길 수 있습니다.</p>
-  <div class="row" style="margin-bottom:12px"><button class="btn" id="pBak">지금 프로젝트 내보내기</button><button class="btn" id="pImp">백업 파일 가져오기</button></div><div id="pBakOut"></div>
-  <input type="file" id="pFile" hidden>
+  <div class="row" style="margin-bottom:12px"><button class="btn" id="pBak">지금 프로젝트 내보내기</button><button class="btn" id="pBakAll">모두 내보내기</button><button class="btn${OPEN_IMPORT?' pri':''}" id="pImp">백업 파일 가져오기</button></div><div id="pBakOut"></div>
+  <input type="file" id="pFile" accept=".hapju,application/octet-stream" multiple hidden>
   <h5>이 기기의 프로젝트</h5>
   <div class="list">${all.map(p=>`<div class="it${p.id===P.id?' cur':''}"><button class="grow" data-open="${p.id}"><b>${esc(p.name)}</b><small>${new Date(p.updated).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})} · 트랙 ${p.tracks.length}</small></button>${p.id===P.id?'':`<button class="x" data-del="${p.id}">지우기</button>`}</div>`).join('')}</div>`);
   $('#pBak').onclick=async()=>{const o=$('#pBakOut');o.innerHTML='<span class="note">백업 파일을 만드는 중…</span>';try{const f=await exportBackup();o.innerHTML='<div class="note">'+esc(f.name)+' · '+(f.size/1048576).toFixed(1)+'MB</div><div id="pBakAct"></div>';offerFile(f,$('#pBakAct'))}catch(e){o.innerHTML='<span class="note warn">만들지 못했습니다: '+esc(e.message)+'</span>'}};
-  $('#pImp').onclick=()=>$('#pFile').click();$('#pFile').onchange=async e=>{const f=e.target.files[0];if(!f)return;closeSheet();await importBackup(f)};
+  $('#pBakAll').onclick=async()=>{const o=$('#pBakOut');o.innerHTML='<span class="note">모든 프로젝트를 파일 하나로 만드는 중…</span>';try{const f=await exportAll();o.innerHTML='<div class="note">'+esc(f.name)+' · '+(f.size/1048576).toFixed(1)+'MB</div><div id="pBakAct"></div>';offerFile(f,$('#pBakAct'))}catch(e){o.innerHTML='<span class="note warn">'+esc(e.message||String(e))+'</span>'}};
+  $('#pImp').onclick=()=>$('#pFile').click();$('#pFile').onchange=async e=>{const fs=[...e.target.files];if(!fs.length)return;closeSheet();for(const f of fs)await importBackup(f)};
   $('#pNew').onclick=async()=>{closeSheet();if(playing)stopPlay();await openProject(newProject('합주 '+(all.length+1)),true)};
   $('#pRen').onclick=()=>{openSheet(`<h3>이름 바꾸기</h3><input type="text" id="rn" value="${esc(P.name)}" maxlength="40"><div class="row" style="margin-top:12px"><button class="btn pri" id="rnOk">바꾸기</button></div>`);const i=$('#rn');i.focus();i.select();$('#rnOk').onclick=()=>{const v=i.value.trim();if(v){P.name=v;renderTop();touch()}closeSheet()}};
   $('#sheet').querySelectorAll('[data-open]').forEach(b=>b.onclick=async()=>{closeSheet();if(b.dataset.open===P.id)return;if(playing)stopPlay();await saveProject();const p=await idb.get('projects',b.dataset.open);if(p)await openProject(p)});
@@ -972,23 +974,35 @@ async function exportSheet(){if(recording)return;if(playing)stopPlay();const end
 
 /* ───────── 백업 파일 (.hapju) ─────────
    'HAPJU1\n' + 머리말 길이(uint32) + JSON{project, buffers:[{id,sr,len,sc}]} + 소리마다 16비트 PCM */
-async function exportBackup(){await saveProject();const ids=new Set();for(const t of P.tracks)for(const c of t.takes)ids.add(c.buf);
+async function bakParts(pr){const ids=new Set();for(const t of pr.tracks)for(const c of t.takes)ids.add(c.buf);
+  const src=new Map();if(P&&pr.id===P.id){for(const id of ids)if(BUF.get(id))src.set(id,BUF.get(id))}else{for(const b of await idb.byPid(pr.id))src.set(b.id,b)}
   const bufs=[],parts=[];
-  for(const id of ids){const b=BUF.get(id);if(!b)continue;let pk=0;for(let i=0;i<b.data.length;i++){const a=b.data[i]<0?-b.data[i]:b.data[i];if(a>pk)pk=a}
+  for(const id of ids){const b=src.get(id);if(!b)continue;let pk=0;for(let i=0;i<b.data.length;i++){const a=b.data[i]<0?-b.data[i]:b.data[i];if(a>pk)pk=a}
     const sc=pk>1?pk:1,q=new Int16Array(b.data.length);for(let i=0;i<q.length;i++){const v=b.data[i]/sc;q[i]=v<0?Math.max(-32768,Math.round(v*32768)):Math.min(32767,Math.round(v*32767))}
     bufs.push({id,sr:b.sr,len:q.length,sc});parts.push(q)}
-  const head=new TextEncoder().encode(JSON.stringify({app:'hapju',v:1,ver:VERSION,project:P,buffers:bufs}));const lb=new Uint8Array(4);new DataView(lb.buffer).setUint32(0,head.length,true);
-  return new File([new TextEncoder().encode('HAPJU1\n'),lb,head,...parts],safeName(P.name)+'.hapju',{type:'application/octet-stream'})}
-async function importBackup(f){toast('가져오는 중…',20000);
-  try{const ab=await f.arrayBuffer();const u=new Uint8Array(ab);if(u.length<11||new TextDecoder().decode(u.subarray(0,7))!=='HAPJU1\n')throw new Error('혼자 합주실 백업 파일이 아닙니다');
+  const head=new TextEncoder().encode(JSON.stringify({app:'hapju',v:1,ver:VERSION,project:pr,buffers:bufs}));const lb=new Uint8Array(4);new DataView(lb.buffer).setUint32(0,head.length,true);
+  return [new TextEncoder().encode('HAPJU1\n'),lb,head,...parts]}
+async function exportBackup(){await saveProject();return new File(await bakParts(P),safeName(P.name)+'.hapju',{type:'application/octet-stream'})}
+/* 모든 프로젝트를 파일 하나로: 'HAPJUM\n' + 개수(uint32) + [크기(uint32) + HAPJU1 묶음]… */
+async function exportAll(){await saveProject();const all=(await idb.all('projects')).sort((a,b)=>a.updated-b.updated);
+  const u32=v=>{const b=new Uint8Array(4);new DataView(b.buffer).setUint32(0,v,true);return b};const parts=[new TextEncoder().encode('HAPJUM\n'),u32(all.length)];
+  for(const pr of all){const ps=await bakParts(pr);parts.push(u32(ps.reduce((a,x)=>a+x.byteLength,0)),...ps)}
+  const d=new Date();return new File(parts,'합주실-모든-프로젝트-'+(d.getMonth()+1)+'월'+d.getDate()+'일.hapju',{type:'application/octet-stream'})}
+async function importBackup(f){toast('가져오는 중…',30000);
+  try{const ab=await f.arrayBuffer();const u=new Uint8Array(ab);const mg=u.length>=11?new TextDecoder().decode(u.subarray(0,7)):'';
+    if(mg==='HAPJUM\n'){const dv=new DataView(ab);const n=dv.getUint32(7,true);let o=11,last=null,cnt=0;
+      for(let i=0;i<n;i++){if(o+4>ab.byteLength)throw new Error('파일이 잘려 있습니다');const sz=dv.getUint32(o,true);o+=4;last=await importOne(ab.slice(o,o+sz));o+=sz;cnt++;toast('가져오는 중… '+cnt+'/'+n,30000)}
+      if(playing)stopPlay();await saveProject();if(last)await openProject(last);toast('프로젝트 '+cnt+'개를 가져왔습니다',3500);return}
+    const p=await importOne(ab);if(playing)stopPlay();await saveProject();await openProject(p);toast("'"+p.name+"'을(를) 가져왔습니다",3000)}
+  catch(e){toast('가져오지 못했습니다: '+e.message,4500)}}
+async function importOne(ab){
+  {const u=new Uint8Array(ab);if(u.length<11||new TextDecoder().decode(u.subarray(0,7))!=='HAPJU1\n')throw new Error('혼자 합주실 백업 파일이 아닙니다');
     const hl=new DataView(ab).getUint32(7,true);const meta=JSON.parse(new TextDecoder().decode(u.subarray(11,11+hl)));let o=11+hl;
     const p=migrate(meta.project);p.id=uid();const map={};
     for(const b of meta.buffers){if(o+b.len*2>ab.byteLength)throw new Error('파일이 잘려 있습니다');const q=new Int16Array(ab.slice(o,o+b.len*2));o+=b.len*2;
       const d=new Float32Array(b.len),k=(b.sc||1)/32768;for(let i=0;i<b.len;i++)d[i]=q[i]*k;const nid=uid();map[b.id]=nid;await idb.put('buffers',{id:nid,pid:p.id,sr:b.sr,data:d})}
     for(const t of p.tracks){t.id=uid();for(const c of t.takes)c.buf=map[c.buf]||c.buf}
-    const all=await idb.all('projects');if(all.some(x=>x.name===p.name))p.name+=' (가져옴)';p.updated=Date.now();await idb.put('projects',p);
-    if(playing)stopPlay();await saveProject();await openProject(p);toast("'"+p.name+"'을(를) 가져왔습니다",3000)}
-  catch(e){toast('가져오지 못했습니다: '+e.message,4500)}}
+    const all=await idb.all('projects');if(all.some(x=>x.name===p.name))p.name+=' (가져옴)';p.updated=Date.now();await idb.put('projects',p);return p}}
 
 /* ───────── 예시 곡 ───────── */
 function demoProject(){const p=newProject('예시: 작은 합주');p.bpm=96;p.beats=4;p.master.room='hall';const sr=44100;const spb=60/96,bars=8,len=Math.ceil((bars*4*spb+1.5)*sr);
@@ -1053,6 +1067,7 @@ window.addEventListener('resize',readColors);
 
 async function boot(){readColors();
   try{await idb.open()}catch(e){toast('이 브라우저에서는 저장이 되지 않습니다',4000)}
+  OPEN_IMPORT=new URLSearchParams(location.search).get('import')==='1';
   let p=null;const qOpen=new URLSearchParams(location.search).get('open');if(qOpen){try{p=await idb.get('projects',qOpen)}catch(e){}history.replaceState(null,'',location.pathname);
     if(p)setTimeout(()=>toast('작곡 노트에서 반주와 멜로디(안내)를 가져왔어요. 트랙을 더해 내 악기를 녹음해 보세요',5000),700)}
   if(!p)try{const last=localStorage.getItem('hapju.last');if(last)p=await idb.get('projects',last);if(!p){const all=await idb.all('projects');if(all.length)p=all.sort((a,b)=>b.updated-a.updated)[0]}}catch(e){}
@@ -1061,6 +1076,7 @@ async function boot(){readColors();
     p=d.p;await openProject(p,false);if(!BUF.size)for(const b of d.bufs)BUF.set(b.id,{sr:b.sr,data:b.data,peaks:mkPeaks(b.data)});dirty=true}
   else await openProject(p);
   $('#bScore').textContent=P.src&&P.src.title?'악보':'작곡 노트';
+  if(OPEN_IMPORT){history.replaceState(null,'',location.pathname);setTimeout(async()=>{await projectsSheet();toast('옛 주소에서 저장한 백업 파일을 가져오세요',4000)},400)}
   requestAnimationFrame(frame);
   if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}
