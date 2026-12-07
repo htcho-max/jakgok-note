@@ -105,6 +105,7 @@ textarea{width:100%;height:80px;font:12px ui-monospace,monospace;border:1px soli
 .pview{margin:8px 0;min-width:0;max-width:100%}
 .pscroll{max-width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:#fff;margin-top:4px;-webkit-overflow-scrolling:touch}
 .pscroll canvas{display:block;cursor:pointer}
+.pedit{margin-top:6px;gap:6px;flex-wrap:wrap;align-items:center}.pedit .plab{font-size:13px;width:100%;color:#d2532b}
 .tipbox{background:#eef0ff;border:1px solid #d3d6fb;color:#2c2f8a;border-radius:10px;padding:8px 10px;font-size:13px;margin-bottom:8px;word-break:keep-all}
 .chordline{font-weight:600;font-size:13px;margin-bottom:6px;word-break:keep-all}
 #srcRec.rec{background:var(--play);border-color:var(--play);color:#fff}
@@ -183,6 +184,7 @@ input.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
     <button id="demoBtn">예제 불러오기</button>
     <button id="xmlBtn">MusicXML</button>
     <button id="midiBtn">MIDI 저장</button>
+    <button id="hapjuBtn" class="strong">🎻 합주하기</button>
     <span class="muted" style="width:100%">악기 샘플: FluidR3_GM 사운드폰트 (Frank Wen, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>)</span>
     <span class="muted" style="width:100%">소리 나누기: Meta HTDemucs · demucs-web(timcsy) · ONNX Runtime Web — 모두 MIT</span>
   </div>
@@ -850,23 +852,38 @@ function flatNotes(measures,starts){
   return flat;
 }
 let playState=null;
-async function play(measures, opts={}){
-  stop(); const ac=audio();
-  const acc=opts.acc||S.acc;
-  const need=[S.inst]; if(['block','arp','pop'].includes(acc)) need.push('piano'); if(acc==='pad') need.push('strings'); if(acc==='satb') need.push('choir');
-  await ensureInst(need);
-  const e=60/(opts.tempo||S.tempo)/2; const t0=ac.currentTime+0.12; const events=[];
-  const V=acc==='satb'?satbVoicing(measures,key()):null;
+// 곡을 소리로 예약 (melody=false면 반주만) — 실시간 재생과 합주용 오프라인 렌더가 같이 씀
+function scheduleSong(measures,t0,e,acc,melody=true){
+  const events=[]; const V=acc==='satb'?satbVoicing(measures,key()):null;
   const starts=[]; let T=0; measures.forEach(ms=>{ starts.push(T); T+=mlenOf(ms); });
   const flat=flatNotes(measures,starts);
   flat.forEach(f=>{ const st=t0+f.abs*e; events.push({m:f.m,i:f.i,st,en:st+f.n.dur*e});
-    if(f.n.midi!=null&&!f.tiedIn) melodyNote(f.n.midi,st,f.sound*e*0.95); });
+    if(melody&&f.n.midi!=null&&!f.tiedIn) melodyNote(f.n.midi,st,f.sound*e*0.95); });
   measures.forEach((ms,m)=>{
     const mst=t0+starts[m]*e;
     if(acc!=='none'&&acc!=='satb') segsL(ms).forEach(sg=>{ const ch=parseChord(sg.name); if(ch) accompany(acc,ch,mst+sg.s*e,sg.e-sg.s,e); });
     if(V&&V[m]) V[m].forEach(v=>{ const st=mst+v.s*e, d=(v.e-v.s)*e*0.97; sampleNote('choir',v.A,st,d,0.3); sampleNote('choir',v.T,st,d,0.3); sampleNote('choir',v.B,st,d,0.38); });
   });
-  const total=T*e;
+  return {events,total:T*e,starts};
+}
+// 오프라인으로 렌더 → 모노 Float32Array (44.1k). part: 'acc' 반주만 / 'mel' 멜로디만
+async function renderPart(measures,part,acc){
+  audio(); const need=[S.inst]; if(['block','arp','pop'].includes(acc)) need.push('piano'); if(acc==='pad') need.push('strings'); if(acc==='satb') need.push('choir');
+  await ensureInst(need);
+  const e=60/S.tempo/2; let T=0; measures.forEach(ms=>T+=mlenOf(ms)); const SR=44100;
+  const OAC=window.OfflineAudioContext||window.webkitOfflineAudioContext; const oc=new OAC(1,Math.ceil((T*e+2.5)*SR),SR);
+  const keepAC=AC, keepM=master; AC=oc; newMaster();
+  try{ scheduleSong(measures,0,e,part==='acc'?acc:'none',part==='mel'); } finally{ AC=keepAC; master=keepM; }
+  const r=await oc.startRendering(); const d=r.getChannelData(0).slice(); let pk=0; for(let i=0;i<d.length;i++){ const v=Math.abs(d[i]); if(v>pk) pk=v; }
+  if(pk>1e-4){ const g=0.7/pk; for(let i=0;i<d.length;i++) d[i]*=g; } return d; // 봉우리 -3dB로 맞춤
+}
+async function play(measures, opts={}){
+  stop(); const ac=audio();
+  const acc=opts.acc||S.acc;
+  const need=[S.inst]; if(['block','arp','pop'].includes(acc)) need.push('piano'); if(acc==='pad') need.push('strings'); if(acc==='satb') need.push('choir');
+  await ensureInst(need);
+  const e=60/(opts.tempo||S.tempo)/2; const t0=ac.currentTime+0.12;
+  const {events,total}=scheduleSong(measures,t0,e,acc,true);
   playState={t0,total,events,preview:!!opts.preview,raf:0,last:null};
   const btn=document.getElementById('playBtn'); btn.textContent='■ 정지'; btn.classList.add('playing');
   const tick=()=>{ if(!playState) return; const now=AC.currentTime;
@@ -1362,7 +1379,8 @@ function transcribe(x16,opts){
   const phase=(!opts.alignFirst&&opts.autoPhase)?bestPhase(pn.notes,e):0;
   const t0=opts.alignFirst?pn.notes[0].s:phase;
   const ev=quantize(pn.notes,e,opts.grid,t0);
-  return {measures:eventsToMeasures(ev),notes:pn.notes,frames,dev:pn.dev,phase,track:toTrackArr(frames),secNotes:pn.notes.map(n=>({s:n.s,e:n.e,m:n.m-pn.shift}))};
+  const rebuild=sec=>eventsToMeasures(quantize(sec.map(n=>({s:n.s,e:n.e,m:n.m+pn.shift})),e,opts.grid,t0));
+  return {measures:eventsToMeasures(ev),notes:pn.notes,frames,dev:pn.dev,phase,track:toTrackArr(frames),secNotes:pn.notes.map(n=>({s:n.s,e:n.e,m:n.m-pn.shift})),rebuild};
 }
 
 /* ----- 두드러진 선율 찾기 (0.8: 배음 합 + 경로 추적, 떨림에 강한 음 나누기) ----- */
@@ -1486,7 +1504,7 @@ function melFixOctaves(notes,win=4,far=7,near=5){
   return out;
 }
 const toTrackArr=m=>Float32Array.from(m,v=>v==null?NaN:v);
-function pitchView(track,secNotes,audioArr,sr){
+function pitchView(track,secNotes,audioArr,sr,onEdit){
   const dur=audioArr.length/sr, hop=MEL.HOP/MEL.SR, t0=MEL.N/2/MEL.SR;
   const wrap=document.createElement('div'); wrap.className='pview';
   const head=document.createElement('div'); head.className='muted'; head.textContent='점 = 실제 소리의 음높이, 막대 = 찾은 음. 탭한 곳부터 노래와 찾은 음을 같이 들려줘요.'; wrap.appendChild(head);
@@ -1504,7 +1522,7 @@ function pitchView(track,secNotes,audioArr,sr){
     for(let m=lo;m<=hi;m++){ const pc=((m%12)+12)%12; c.strokeStyle=pc===0?'#d9d3c7':'#f3efe7'; c.lineWidth=1; c.beginPath(); c.moveTo(0,y(m)); c.lineTo(W,y(m)); c.stroke();
       if(pc===0){ c.fillStyle='#aaa39a'; c.font='10px sans-serif'; for(let x=4;x<W;x+=400) c.fillText('C'+(Math.floor(m/12)-1),x,y(m)-2); } }
     c.fillStyle='#9a958c'; c.font='10px sans-serif'; for(let s=0;s<dur;s+=5){ const x=s*pps; c.fillRect(x,H-6,1,6); c.fillText(s+'초',x+2,H-1); }
-    secNotes.forEach(n=>{ const x=n.s*pps, w=Math.max(2,(n.e-n.s)*pps), yy=y(n.m); c.fillStyle='rgba(59,63,182,.28)'; c.strokeStyle='#3b3fb6'; c.lineWidth=1.2; c.beginPath(); c.roundRect?c.roundRect(x,yy-4,w,8,3):c.rect(x,yy-4,w,8); c.fill(); c.stroke();
+    secNotes.forEach(n=>{ const x=n.s*pps, w=Math.max(2,(n.e-n.s)*pps), yy=y(n.m); const on=n===sel; c.fillStyle=on?'rgba(210,83,43,.45)':'rgba(59,63,182,.28)'; c.strokeStyle=on?'#d2532b':'#3b3fb6'; c.lineWidth=on?2:1.2; c.beginPath(); c.roundRect?c.roundRect(x,yy-4,w,8,3):c.rect(x,yy-4,w,8); c.fill(); c.stroke();
       if(w>26){ c.fillStyle='#3b3fb6'; c.font='10px sans-serif'; c.fillText(NOTE_KO[((n.m%12)+12)%12]+(Math.floor(n.m/12)-1),x+2,yy-6); } });
     c.fillStyle='#d2532b';
     for(let i=0;i<track.length;i++){ const v=track[i]; if(isNaN(v)) continue; const x=(i*hop+t0)*pps; if(x>W) break; c.fillRect(x-0.8,y(v)-0.8,1.6,1.6); }
@@ -1521,8 +1539,28 @@ function pitchView(track,secNotes,audioArr,sr){
       draw(ph); const x=ph*pps; if(x<sc.scrollLeft+20||x>sc.scrollLeft+sc.clientWidth-40) sc.scrollLeft=Math.max(0,x-60); raf=requestAnimationFrame(tick); };
     raf=requestAnimationFrame(tick);
   }
-  cv.addEventListener('click',e=>{ const r=cv.getBoundingClientRect(); from=Math.max(0,(e.clientX-r.left)/pps); playFrom(from); });
+  // 0.12: 음 막대를 탭하면 고르기 → 옥타브·반음 옮기기, 나누기, 합치기, 지우기 (BandLab Retune처럼)
+  let sel=null; const undoS=[]; const ed=document.createElement('div'); ed.className='row pedit'; ed.hidden=true;
+  const hitNote=(px,py)=>{ const y=m=>H-8-(m-lo)/(hi-lo)*(H-16); let best=null,bd=1e9; for(const n of secNotes){ const x0=n.s*pps-4, x1=Math.max(n.s*pps+6,n.e*pps)+4; if(px<x0||px>x1) continue; const d=Math.abs(py-y(n.m)); if(d<14&&d<bd){bd=d;best=n;} } return best; };
+  const label=n=>NOTE_KO[((Math.round(n.m)%12)+12)%12]+(Math.floor(Math.round(n.m)/12)-1);
+  function edited(){ secNotes.sort((a,b)=>a.s-b.s); if(onEdit) onEdit(secNotes); renderEd(); draw(null); }
+  function act(fn){ undoS.push(JSON.stringify(secNotes)); if(undoS.length>50) undoS.shift(); fn(); edited(); }
+  function renderEd(){ ed.innerHTML=''; ed.hidden=!onEdit||(!sel&&!undoS.length); if(ed.hidden) return;
+    const b=(t,f,dis)=>{ const x=document.createElement('button'); x.className='sm'; x.textContent=t; x.disabled=!!dis; x.onclick=f; ed.appendChild(x); return x; };
+    const lab=document.createElement('b'); lab.className='plab'; lab.textContent=sel?`고른 음 ${label(sel)} · ${(sel.e-sel.s).toFixed(2)}초`:'음 막대를 탭해 고르세요'; ed.appendChild(lab);
+    if(sel){ const i=secNotes.indexOf(sel);
+      b('옥타브 ↑',()=>act(()=>{sel.m+=12;})); b('옥타브 ↓',()=>act(()=>{sel.m-=12;})); b('반음 ↑',()=>act(()=>{sel.m+=1;})); b('반음 ↓',()=>act(()=>{sel.m-=1;}));
+      b('반으로 나누기',()=>act(()=>{ const mid=(sel.s+sel.e)/2; const n2={s:mid,e:sel.e,m:sel.m}; sel.e=mid; secNotes.splice(i+1,0,n2); }),sel.e-sel.s<0.12);
+      b('다음 음과 합치기',()=>act(()=>{ const nx=secNotes[i+1]; if(!nx) return; if(nx.e-nx.s>sel.e-sel.s) sel.m=nx.m; sel.e=nx.e; secNotes.splice(i+1,1); }),i>=secNotes.length-1);
+      b('지우기',()=>act(()=>{ secNotes.splice(i,1); sel=secNotes[i]||secNotes[i-1]||null; }));
+      b('♪ 이 음 듣기',()=>{ stop(); audio(); ensureInst(['piano']).then(()=>sampleNote('piano',Math.round(sel.m),AC.currentTime+0.02,Math.min(1.5,sel.e-sel.s),0.8)); }); }
+    if(undoS.length) b('↶ 되돌리기',()=>{ secNotes.splice(0,secNotes.length,...JSON.parse(undoS.pop())); sel=null; edited(); }); }
+  cv.addEventListener('click',e=>{ const r=cv.getBoundingClientRect(); const px=e.clientX-r.left, py=e.clientY-r.top;
+    const n=onEdit?hitNote(px,py):null; if(n){ sel=sel===n?null:n; renderEd(); draw(null); if(sel){ stop(); audio(); ensureInst(['piano']).then(()=>sampleNote('piano',Math.round(sel.m),AC.currentTime+0.02,Math.min(1,sel.e-sel.s),0.7)); } return; }
+    sel=null; renderEd(); from=Math.max(0,px/pps); playFrom(from); });
+  wrap.appendChild(ed);
   const mk=(t,f)=>{ const b=document.createElement('button'); b.className='sm'; b.textContent=t; b.onclick=f; row.appendChild(b); };
+  if(onEdit) head.textContent='점 = 실제 소리의 음높이, 막대 = 찾은 음. 막대를 탭하면 그 음을 고칠 수 있고(옥타브·반음·나누기·합치기·지우기), 빈 곳을 탭하면 거기부터 같이 들려줘요.';
   mk('▶ 처음부터 같이 듣기',()=>playFrom(0));
   mk('－',()=>{ pps=Math.max(15,pps/1.5); draw(null); }); mk('＋',()=>{ pps=Math.min(240,pps*1.5); draw(null); });
   requestAnimationFrame(()=>draw(null));
@@ -1609,10 +1647,10 @@ function showHumResult(){
   if(!res.measures.length){ card.innerHTML=`<h4>음을 찾지 못했어요</h4><div class="muted">조용한 곳에서 마이크에 조금 더 가까이, 또렷하게 불러 주세요.</div>`; box.appendChild(card); return; }
   const cnt=res.measures.reduce((a,m)=>a+m.notes.filter(n=>n.midi!=null).length,0);
   const names=res.measures.flatMap(m=>m.notes.filter(n=>n.midi!=null)).slice(0,24).map(n=>{const sp=spellMidi(n.midi,key()); return LET[sp.letter]+accStr(sp.alt)+sp.oct;}).join(' ');
-  card.innerHTML=`<h4>${HUM.label} → 악보<span>${cnt}개 음 · ${res.measures.length}마디 · ♩=${S.tempo}</span></h4>${sparkline(res.measures)}<div class="muted" style="margin-bottom:8px;word-break:keep-all">${names}${cnt>24?' …':''}</div>`;
+  card.innerHTML=`<h4>${HUM.label} → 악보<span>${cnt}개 음 · ${res.measures.length}마디 · ♩=${S.tempo}</span></h4><div class="spk">${sparkline(res.measures)}</div><div class="muted" style="margin-bottom:8px;word-break:keep-all">${names}${cnt>24?' …':''}</div>`;
   const row=document.createElement('div'); row.className='row';
   const mk=(txt,fn,cls)=>{const b=document.createElement('button'); b.textContent=txt; if(cls) b.className=cls; b.onclick=fn; row.appendChild(b); return b;};
-  if(res.track&&res.secNotes) card.appendChild(pitchView(res.track,res.secNotes,HUM.audioBuf.getChannelData(0),HUM.audioBuf.sampleRate));
+  if(res.track&&res.secNotes) card.appendChild(pitchView(res.track,res.secNotes,HUM.audioBuf.getChannelData(0),HUM.audioBuf.sampleRate,res.rebuild?sec=>{ res.measures=res.rebuild(sec); const sp=card.querySelector('.spk'); if(sp) sp.innerHTML=sparkline(res.measures); const hd=card.querySelector('h4 span'); if(hd) hd.textContent=`${res.measures.reduce((a,m)=>a+m.notes.filter(n=>n.midi!=null).length,0)}개 음 · ${res.measures.length}마디 · ♩=${S.tempo} · 고침`; }:null));
   mk('▶ 들어보기',()=>play(res.measures,{preview:true,acc:'none'}));
   mk('🔊 원래 소리',()=>{ stop(); const s=AC.createBufferSource(); s.buffer=HUM.audioBuf; s.connect(master); s.start(); playState={t0:AC.currentTime,total:HUM.audioBuf.duration,events:[],preview:true,raf:0,last:null,src:s}; const btn=document.getElementById('playBtn'); btn.textContent='■ 정지'; btn.classList.add('playing'); setTimeout(()=>{ if(playState&&playState.src===s) stop(); },HUM.audioBuf.duration*1000+200); });
   mk('처음부터 바꾸기',()=>{ pushUndo(); S.measures=JSON.parse(JSON.stringify(res.measures)); S.sel=null; S.cursor={m:S.measures.length-1,i:S.measures[S.measures.length-1].notes.length}; renderAll(); window.scrollTo({top:0,behavior:'smooth'}); toast('허밍을 악보로 옮겼어요. 코드 추천도 받아 보세요'); },'primary');
@@ -2113,7 +2151,10 @@ async function analyzeSong(stems,opts,onStage=()=>{}){
     const a=nm(A), b=nm(B); m.chord=a&&b&&a!==b?`${a} ${b}`:(a||b); });
   while(measures.length>1){ const l=measures[measures.length-1]; if(!l.chord&&l.notes.every(n=>n.midi==null)) measures.pop(); else break; }
   nBars=measures.length;
-  return {measures,keyIdx:k0Idx>=0?k0Idx:keyIdx,keyChanges:measures.map((m,i)=>m.key!=null?{bar:i+1,key:KEYS[m.key].name}:null).filter(Boolean),bpm:Math.round(bpm),nBars,notes:notes.length,beats:bt.length,phase,startTime:timeAt(startBeat),track:toTrackArr(melR.track),secNotes:notes.map(n=>({s:n.s,e:n.e,m:n.m-((pn&&pn.shift)||0)}))};
+  const shift=(pn&&pn.shift)||0;
+  const rebuild=sec=>{ const ev2=quantizeByBeats(sec.map(n=>({s:n.s,e:n.e,m:n.m+shift})),posFn,startBeat,opts.grid); const ms2=buildBars(ev2,nBars);
+    ms2.forEach((m,i)=>{ const o=measures[i]; if(o){ m.chord=o.chord; if(o.key!=null) m.key=o.key; } }); return ms2; };
+  return {rebuild,measures,keyIdx:k0Idx>=0?k0Idx:keyIdx,keyChanges:measures.map((m,i)=>m.key!=null?{bar:i+1,key:KEYS[m.key].name}:null).filter(Boolean),bpm:Math.round(bpm),nBars,notes:notes.length,beats:bt.length,phase,startTime:timeAt(startBeat),track:toTrackArr(melR.track),secNotes:notes.map(n=>({s:n.s,e:n.e,m:n.m-((pn&&pn.shift)||0)}))};
 }
 
 /* ----- 음원 → 악보 화면 ----- */
@@ -2192,9 +2233,9 @@ function renderAResult(){
   const card=document.createElement('div'); card.className='card';
   const chordLine=res.measures.slice(0,8).map(m=>m.chord||'–').join(' | ')+(res.measures.length>8?' …':'');
   const how=ALAST.sep?`AI 분리(${ALAST.sepInfo.ep==='webgpu'?'GPU':'CPU'}) ${Math.round(ALAST.sepInfo.ms/1000)}초 · 전체 ${Math.round(ALAST.secs)}초`:'나누지 않고 분석 — 노래와 반주가 섞여 멜로디가 부정확할 수 있어요';
-  card.innerHTML=`<h4></h4><div class="muted" style="margin-bottom:6px">${k.name} · ♩=${res.bpm} · ${res.nBars}마디 · 멜로디 음 ${res.notes}개</div><div class="chordline"></div>${sparkline(res.measures)}<div class="muted" style="margin-bottom:8px">${how}</div>`;
+  card.innerHTML=`<h4></h4><div class="muted" style="margin-bottom:6px">${k.name} · ♩=${res.bpm} · ${res.nBars}마디 · 멜로디 음 ${res.notes}개</div><div class="chordline"></div><div class="spk">${sparkline(res.measures)}</div><div class="muted" style="margin-bottom:8px">${how}</div>`;
   card.querySelector('h4').textContent=name; card.querySelector('.chordline').textContent=chordLine;
-  if(res.track&&res.secNotes){ const src=ALAST.sep?(document.querySelector('#aMel button.on').dataset.v==='other'?ALAST.stems.other:ALAST.stems.vocals):ALAST.mono; card.appendChild(pitchView(res.track,res.secNotes,src,ASR)); }
+  if(res.track&&res.secNotes){ const src=ALAST.sep?(document.querySelector('#aMel button.on').dataset.v==='other'?ALAST.stems.other:ALAST.stems.vocals):ALAST.mono; card.appendChild(pitchView(res.track,res.secNotes,src,ASR,res.rebuild?sec=>{ res.measures=res.rebuild(sec); res.notes=sec.length; const sp=card.querySelector('.spk'); if(sp) sp.innerHTML=sparkline(res.measures); }:null)); }
   const row=document.createElement('div'); row.className='row';
   const mk=(t,f,c)=>{ const b=document.createElement('button'); b.textContent=t; if(c) b.className=c; b.onclick=f; row.appendChild(b); };
   mk('▶ 악보 듣기',()=>play(res.measures,{preview:true,acc:'block',tempo:res.bpm}));
@@ -2239,7 +2280,7 @@ aEl('aClear').addEventListener('click',()=>{ try{ const w=sepWorker(); const h=e
 ['aMel','aGrid'].forEach(id=>aEl(id).addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; aEl(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); }));
 
 /* ================= 내 곡 (여러 곡 저장) ================= */
-const VERSION='0.11.1';
+const VERSION='0.12.0';
 const LIB_KEY='jakgok.songs.v1', CUR_KEY='jakgok.cur';
 let LIB={songs:{},deleted:{}};
 function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
@@ -2402,6 +2443,51 @@ document.getElementById('secTemplate').addEventListener('click',()=>{
   S.cursor={m:0,i:0}; renderTitle(); renderAll(); renderSections(); toast('팝 구조 틀로 새 곡을 만들었어요 (60마디)');
 });
 
+/* ================= 합주노트 잇기 (0.12) ================= */
+// 같은 사이트의 /hapju/ 가 쓰는 IndexedDB 'hapju'(projects·buffers)에 직접 프로젝트를 만들고 넘어감
+function hapjuDB(){ return new Promise((res,rej)=>{ const r=indexedDB.open('hapju',1);
+  r.onupgradeneeded=()=>{ const d=r.result; if(!d.objectStoreNames.contains('projects')) d.createObjectStore('projects',{keyPath:'id'}); if(!d.objectStoreNames.contains('buffers')){ const b=d.createObjectStore('buffers',{keyPath:'id'}); b.createIndex('pid','pid'); } };
+  r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }
+function idbDo(d,store,mode,fn){ return new Promise((res,rej)=>{ const t=d.transaction(store,mode); const q=fn(t.objectStore(store)); let out; if(q) q.onsuccess=()=>{out=q.result;}; t.oncomplete=()=>res(out); t.onerror=()=>rej(t.error); t.onabort=()=>rej(t.error); }); }
+const hid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+async function startHapju(){
+  const ms=S.measures; if(!ms.some(m=>m.chord||m.notes.some(n=>n.midi!=null))){ toast('악보가 비어 있어요'); return; }
+  stop(); toast('합주용 반주를 만드는 중…',8000);
+  try{
+    const acc=S.acc==='none'?'block':S.acc;
+    const [accA,melA]=await Promise.all([renderPart(ms,'acc',acc),renderPart(ms,'mel',acc)]);
+    const e=60/S.tempo/2, SR=44100; const lead=isPickup(0)?(8-mlenOf(ms[0]))*e:0;
+    // 마디 코드 → 초 단위 (합주노트 자에 표시)
+    const chords=[]; let T=0; ms.forEach((m,i)=>{ const L=mlenOf(m); segsL(m).forEach(g=>{ if(g.name) chords.push({t:lead+(T+g.s)*e,name:g.name}); }); T+=L; });
+    const keyCh=[]; T=0; ms.forEach((m,i)=>{ if(i>0&&m.key!=null&&KEYS[m.key]) keyCh.push({t:lead+T*e,name:KEYS[m.key].name}); T+=mlenOf(m); });
+    const pid=hid(); const d=await hapjuDB();
+    const trk=(name,inst,vol,buf,pan=0)=>({id:hid(),name,inst,vol,pan,eq:[0,0,0],rev:0.18,mute:false,solo:false,takes:[{buf,off:lead,ts:0,te:(buf===bA?accA.length:melA.length)/SR,fi:0.01,fo:0.3,gain:0,at:0}],cuts:[],pick:[0]});
+    const bA=hid(), bM=hid();
+    await idbDo(d,'buffers','readwrite',st=>{ st.put({id:bA,pid,sr:SR,data:accA}); return st.put({id:bM,pid,sr:SR,data:melA}); });
+    const all=await idbDo(d,'projects','readonly',st=>st.getAll());
+    let name=S.title+' 합주'; if((all||[]).some(p=>p.name===name)){ let i=2; while(all.some(p=>p.name===`${name} ${i}`)) i++; name=`${name} ${i}`; }
+    const P={id:pid,name,bpm:S.tempo,beats:4,metro:true,countIn:true,tracks:[trk('반주','piano',-4,bA),trk('멜로디(안내)','other',-9,bM,0.2)],
+      master:{vol:0,room:'room'},loop:{on:false,a:0,b:0},rate:1,created:Date.now(),updated:Date.now(),view:{pps:46,x0:0},
+      chords,keyChanges:keyCh,key:key().name,src:{songId:S.songId,title:S.title}};
+    await idbDo(d,'projects','readwrite',st=>st.put(P)); d.close();
+    save(); lsSet('hapju.last',pid);
+    location.href='hapju/?open='+pid;
+  }catch(err){ console.error(err); toast('합주 프로젝트를 만들지 못했어요: '+(err.message||err)); }
+}
+document.getElementById('hapjuBtn').addEventListener('click',startHapju);
+// 합주노트에서 '악보로' → ?hapju=프로젝트&buf=버퍼&ts=&te=&name=
+async function fromHapju(q){
+  try{ const d=await hapjuDB(); const b=await idbDo(d,'buffers','readonly',st=>st.get(q.get('buf'))); d.close();
+    if(!b){ toast('합주 녹음을 찾지 못했어요'); return; }
+    audio(); const sr=b.sr; const a=Math.max(0,Math.floor((+q.get('ts')||0)*sr)), z=Math.min(b.data.length,Math.ceil((+q.get('te')||b.data.length/sr)*sr));
+    let part=b.data.subarray(a,z); if(part.length>90*sr){ part=part.subarray(0,90*sr); toast('90초까지만 악보로 만들어요'); }
+    const bpm=+q.get('bpm'); if(bpm>=40&&bpm<=240){ S.tempo=Math.round(bpm); aEl('tempo').value=S.tempo; }
+    const buf=AC.createBuffer(1,part.length,sr); buf.getChannelData(0).set(part);
+    document.getElementById('tabR').click(); document.getElementById('paneR').scrollIntoView({behavior:'smooth'});
+    await runTranscribe(buf,!(+q.get('onbeat')),'합주 녹음 "'+(q.get('name')||'트랙')+'"');
+  }catch(err){ toast('합주 녹음을 열지 못했어요: '+(err.message||err)); }
+}
+
 /* ================= MIDI 내보내기 ================= */
 function toMidi(){
   const k=key(), PPQ=480, E=PPQ/2;
@@ -2512,6 +2598,10 @@ setInterval(()=>{ if(SYNC.code&&document.visibilityState==='visible'&&Date.now()
   const cur=LIB.songs[lsGet(CUR_KEY)]||Object.values(LIB.songs).sort((a,b)=>b.updated-a.updated)[0];
   applySong(cur);
   if(first) toast('예제 멜로디가 들어 있어요. "코드 추천 받기"를 눌러보세요');
+  { const q=new URLSearchParams(location.search);
+    if(q.get('song')&&LIB.songs[q.get('song')]) openSong(q.get('song'));
+    if(q.get('hapju')&&q.get('buf')) setTimeout(()=>fromHapju(q),300);
+    if(q.toString()) history.replaceState(null,'',location.pathname); }
   renderKmode();
   setOffline(); registerSW();
   if(SYNC.code) setTimeout(()=>syncNow(),800);

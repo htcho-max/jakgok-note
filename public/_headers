@@ -10,3 +10,9 @@
   Permissions-Policy: microphone=(self)
   Cross-Origin-Opener-Policy: same-origin
   Cross-Origin-Embedder-Policy: credentialless
+/hapju/
+  Cache-Control: no-cache
+/hapju/index.html
+  Cache-Control: no-cache
+/hapju/sw.js
+  Cache-Control: no-cache
