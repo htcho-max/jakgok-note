@@ -1,5 +1,5 @@
 // 작곡 노트 서비스 워커 — 오프라인에서도 열리게
-const VERSION='0.12.0';
+const VERSION='0.13.0';
 const CACHE='jakgok-'+VERSION;
 const CORE=['./','manifest.webmanifest','icon.svg','icon-192.png','icon-512.png',
 "samples/choir-40.mp3", "samples/choir-44.mp3", "samples/choir-48.mp3", "samples/choir-52.mp3", "samples/choir-56.mp3", "samples/choir-60.mp3", "samples/choir-64.mp3", "samples/choir-68.mp3", "samples/choir-72.mp3", "samples/choir-76.mp3", "samples/choir-80.mp3", "samples/choir-84.mp3", "samples/piano-36.mp3", "samples/piano-39.mp3", "samples/piano-42.mp3", "samples/piano-45.mp3", "samples/piano-48.mp3", "samples/piano-51.mp3", "samples/piano-54.mp3", "samples/piano-57.mp3", "samples/piano-60.mp3", "samples/piano-63.mp3", "samples/piano-66.mp3", "samples/piano-69.mp3", "samples/piano-72.mp3", "samples/piano-75.mp3", "samples/piano-78.mp3", "samples/piano-81.mp3", "samples/piano-84.mp3", "samples/piano-87.mp3", "samples/piano-90.mp3", "samples/piano-93.mp3", "samples/piano-96.mp3", "samples/strings-36.mp3", "samples/strings-40.mp3", "samples/strings-44.mp3", "samples/strings-48.mp3", "samples/strings-52.mp3", "samples/strings-56.mp3", "samples/strings-60.mp3", "samples/strings-64.mp3", "samples/strings-68.mp3", "samples/strings-72.mp3", "samples/strings-76.mp3", "samples/strings-80.mp3", "samples/strings-84.mp3"];
