@@ -70,4 +70,6 @@ npx wrangler pages dev public --d1 DB          # 동기화 API까지
 
 ## 샘플 출처
 
-악기 샘플은 Frank Wen의 FluidR3_GM 사운드폰트를 [gleitz/midi-js-soundfonts](https://github.com/gleitz/midi-js-soundfonts)가 mp3로 바꾼 것에서 일부를 추출했어요. 라이선스: [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+악기 샘플(피아노·현악·관악·기타·베이스 등 24가지, 0.14부터 확장)은 Frank Wen의 FluidR3_GM 사운드폰트를 [gleitz/midi-js-soundfonts](https://github.com/gleitz/midi-js-soundfonts)가 mp3로 바꾼 것에서 일부를 추출했어요. 라이선스: [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+
+드럼 소리는 샘플 없이 코드로 합성해요(킥·스네어·하이햇·클랩·림·셰이커·라이드·탐·크래시). 울림(리버브)도 합성 공간 응답이에요.
