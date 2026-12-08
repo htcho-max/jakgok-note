@@ -1069,7 +1069,7 @@ async function boot(){readColors();
   try{await idb.open()}catch(e){toast('이 브라우저에서는 저장이 되지 않습니다',4000)}
   OPEN_IMPORT=new URLSearchParams(location.search).get('import')==='1';
   let p=null;const qOpen=new URLSearchParams(location.search).get('open');if(qOpen){try{p=await idb.get('projects',qOpen)}catch(e){}history.replaceState(null,'',location.pathname);
-    if(p)setTimeout(()=>toast('작곡 노트에서 반주와 멜로디(안내)를 가져왔어요. 트랙을 더해 내 악기를 녹음해 보세요',5000),700)}
+    if(p)setTimeout(()=>toast(p.tracks[0]&&p.tracks[0].name==='노래'&&p.tracks.length>=4?'나눈 줄기 4개를 가져왔어요. 트랙을 끄고 켜고, 빠르기·구간 반복으로 연습하거나 내 악기를 겹쳐 녹음해 보세요':'작곡 노트에서 반주와 멜로디(안내)를 가져왔어요. 트랙을 더해 내 악기를 녹음해 보세요',5000),700)}
   if(!p)try{const last=localStorage.getItem('hapju.last');if(last)p=await idb.get('projects',last);if(!p){const all=await idb.all('projects');if(all.length)p=all.sort((a,b)=>b.updated-a.updated)[0]}}catch(e){}
   if(!p){const d=demoProject();try{for(const b of d.bufs)await idb.put('buffers',b);await idb.put('projects',d.p)}catch(e){}
     if(!S.seen.demo){S.seen.demo=1;saveS();setTimeout(()=>toast('예시 곡이 들어 있습니다. ▶ 을 눌러 들어 보고, 믹서에서 바꿔 보세요',4500),600)}
