@@ -1,6 +1,6 @@
 // 혼자 합주실(합주노트) — 작곡 노트 사이트 /hapju/ 안. 화면은 네트워크 우선, 없으면 저장본
 // 같은 사이트의 작곡 노트 캐시(jakgok-*, AI 모델)는 절대 지우지 않게 'hapju-' 것만 정리
-const CACHE='hapju-0.3.1';
+const CACHE='hapju-0.4.0';
 const ASSETS=['./','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 const clean=r=>r&&r.redirected?r.blob().then(b=>new Response(b,{status:r.status,statusText:r.statusText,headers:r.headers})):Promise.resolve(r);
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>Promise.all(ASSETS.map(u=>fetch(u,{cache:'reload'}).then(clean).then(r=>{if(!r.ok)throw new Error(u);return c.put(u,r)})))).then(()=>self.skipWaiting()))});

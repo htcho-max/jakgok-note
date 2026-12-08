@@ -63,6 +63,7 @@ button{cursor:pointer;touch-action:manipulation}
 .ib:disabled{opacity:.35}
 .pill{height:38px;padding:0 14px;border-radius:19px;border:1px solid var(--acc);background:var(--acc);color:var(--accInk);font-weight:600}
 .pill{white-space:nowrap;flex:none}
+html.embed #bScore{display:none}
 .pill.ghost{background:transparent;color:var(--acc);margin-right:6px;padding:0 10px}
 @media (max-width:420px){.pill{padding:0 10px;font-size:13px}.top .ib{width:34px}}
 
@@ -278,7 +279,8 @@ input[type=range]{width:100%;margin:0;accent-color:var(--acc);height:22px}
 <script>
 'use strict';
 let OPEN_IMPORT=false;
-const VERSION='0.3.1';
+const EMBED=new URLSearchParams(location.search).get('embed')==='1'&&window.top!==window; if(EMBED) document.documentElement.classList.add('embed');
+const VERSION='0.4.0';
 const $=s=>document.querySelector(s);
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
@@ -362,10 +364,19 @@ function makeIR(ctx,room){const R=ROOMS[room]||ROOMS.hall;const sr=ctx.sampleRat
     for(let i=0;i<n;i++){seed=(seed*1103515245+12345)&0x7fffffff;const w=seed/0x3fffffff-1;const t=i/n;const k=0.25+0.7*t;lp=lp+(w-lp)*(1-k*0.9);
       const pre=i<sr*0.012?0:1;d[i]=lp*Math.pow(1-t,R.decay)*pre*0.6}}
   return b}
+/* 마스터링 (작곡 노트 0.17, BandLab Mastering처럼): 저음·존재감·고음 EQ → 다지기 압축 → 키움 → 리미터. 강도 0~10 */
+const MST={off:{name:'끔'},natural:{name:'자연스럽게',lo:1,pr:0.5,hi:1.5,th:-20,ra:2,mk:3.5},warm:{name:'따뜻하게',lo:3,pr:-0.5,hi:-1,th:-22,ra:2.5,mk:4},
+  bright:{name:'선명하게',lo:0,pr:2,hi:3.5,th:-20,ra:2.5,mk:4},loud:{name:'크고 단단하게',lo:2,pr:1,hi:2,th:-26,ra:4,mk:7.5},vocal:{name:'목소리 앞으로',lo:-1,pr:3,hi:1.5,th:-21,ra:2.5,mk:4}};
+function mstOf(){const m=(P&&P.master&&P.master.mst)||{p:'off',a:5};return m}
+function applyMst(ctx,m,now){const o=mstOf(),D=MST[o.p]||MST.off,on=o.p!=='off',a=on?Math.max(0,Math.min(10,o.a))/10:0;const T=ctx.currentTime;const set=(pr,v)=>{if(now)pr.value=v;else pr.setTargetAtTime(v,T,0.03)};
+  set(m.ls.gain,(D.lo||0)*a);set(m.pk.gain,(D.pr||0)*a);set(m.hs.gain,(D.hi||0)*a);set(m.cmp.threshold,on?0+((D.th||0))*a:0);set(m.cmp.ratio,on?1+((D.ra||1)-1)*a:1);set(m.mk.gain,dbToGain((D.mk||0)*a));
+  set(m.lim.threshold,on?-1.5:-4)}
 function makeMaster(ctx){const m={};m.in=ctx.createGain();m.lim=ctx.createDynamicsCompressor();
+  m.ls=ctx.createBiquadFilter();m.ls.type='lowshelf';m.ls.frequency.value=110;m.pk=ctx.createBiquadFilter();m.pk.type='peaking';m.pk.frequency.value=3000;m.pk.Q.value=0.9;
+  m.hs=ctx.createBiquadFilter();m.hs.type='highshelf';m.hs.frequency.value=9000;m.cmp=ctx.createDynamicsCompressor();m.cmp.knee.value=8;m.cmp.attack.value=0.02;m.cmp.release.value=0.25;m.mk=ctx.createGain();
   m.lim.threshold.value=-4;m.lim.knee.value=2;m.lim.ratio.value=16;m.lim.attack.value=0.003;m.lim.release.value=0.15;
   m.an=ctx.createAnalyser();m.an.fftSize=1024;m.conv=ctx.createConvolver();m.conv.buffer=makeIR(ctx,P?P.master.room:'hall');m.room=P?P.master.room:'hall';
-  m.in.connect(m.lim);m.lim.connect(m.an);m.lim.connect(ctx.destination);m.conv.connect(m.in);m.in.gain.value=dbToGain(P?P.master.vol:0);return m}
+  m.in.connect(m.ls);m.ls.connect(m.pk);m.pk.connect(m.hs);m.hs.connect(m.cmp);m.cmp.connect(m.mk);m.mk.connect(m.lim);applyMst(ctx,m,true);m.lim.connect(m.an);m.lim.connect(ctx.destination);m.conv.connect(m.in);m.in.gain.value=dbToGain(P?P.master.vol:0);return m}
 function makeChain(ctx,m,t){const c={};
   c.in=ctx.createGain();c.hp=ctx.createBiquadFilter();c.hp.type='highpass';c.hp.frequency.value=60;c.hp.Q.value=0.6;
   c.lo=ctx.createBiquadFilter();c.lo.type='lowshelf';c.lo.frequency.value=200;
@@ -380,7 +391,7 @@ function applyChain(ctx,c,t,now){const T=ctx.currentTime;const set=(p,v)=>{if(no
 function syncChains(){if(!ac)return;for(const [id,c] of CH){if(!trk(id)){try{c.pan.disconnect();c.send.disconnect()}catch(e){}CH.delete(id)}}
   for(const t of P.tracks){let c=CH.get(t.id);if(!c){c=makeChain(ac,M,t);CH.set(t.id,c)}else applyChain(ac,c,t,false)}
   if(M.room!==P.master.room){M.conv.buffer=makeIR(ac,P.master.room);M.room=P.master.room}
-  M.in.gain.setTargetAtTime(dbToGain(P.master.vol),ac.currentTime,0.02)}
+  M.in.gain.setTargetAtTime(dbToGain(P.master.vol),ac.currentTime,0.02);if(M.ls)applyMst(ac,M,false)}
 // 느리게 연습: 음높이는 두고 길이만 늘림(WSOLA)
 async function stretch(x,rate,yieldy){const N=2048,Hs=N/2,Ha=Hs*rate,tol=256,L=Hs;
   const outLen=Math.ceil(x.length/rate);const y=new Float32Array(outLen+N);const w=new Float32Array(N);for(let i=0;i<N;i++)w[i]=0.5-0.5*Math.cos(2*Math.PI*i/N);
@@ -676,6 +687,9 @@ function renderMixer(){const s=$('#strips');const anySolo=P.tracks.some(x=>x.sol
     <p style="font-size:10px;color:var(--mut);margin:2px 0">각 트랙의 리버브 양이 이 공간의 울림으로 들어갑니다.</p>
     <div class="faderBox"><input type="range" id="fdM" min="-30" max="6" step="0.5" value="${P.master.vol}" aria-label="전체 볼륨"><span class="meter"><i id="mtM"></i></span></div>
     <div class="db" id="fdMo">${fDb(P.master.vol)}dB</div>
+    <div class="knob"><label for="mMst"><span>마스터링</span></label><select id="mMst" class="tg" style="height:30px;font-size:12px;padding:0 6px">${Object.entries(MST).map(([k,r])=>`<option value="${k}"${mstOf().p===k?' selected':''}>${r.name}</option>`).join('')}</select></div>
+    <div class="knob"><label for="mMstA"><span>강도 <b id="mMstAo">${mstOf().a}</b></span></label><input type="range" id="mMstA" min="0" max="10" step="1" value="${mstOf().a}" ${mstOf().p==='off'?'disabled':''} aria-label="마스터링 강도"></div>
+    <p style="font-size:10px;color:var(--mut);margin:2px 0">곡 전체를 다듬어 크고 고르게. 곡 보내기에도 들어가요.</p>
     <button class="tg" data-act="autolevel" style="height:auto;min-height:32px;padding:4px 6px;font-size:11px;justify-content:center;white-space:normal;line-height:1.25">트랙 음량 자동 맞춤</button></div>`;
   if(!P.tracks.length)s.insertAdjacentHTML('afterbegin','<div class="note" style="align-self:flex-start;max-width:260px">트랙을 녹음하면 여기서 악기마다 소리 크기, 좌우 위치, 음색, 울림을 맞출 수 있습니다.</div>')}
 let mixUndoArmed=false;
@@ -683,12 +697,15 @@ $('#strips').addEventListener('pointerdown',()=>{mixUndoArmed=true});
 $('#strips').addEventListener('input',e=>{const el=e.target;if(el.type!=='range'&&el.tagName!=='SELECT')return;
   if(mixUndoArmed){pushUndo();mixUndoArmed=false}
   const v=+el.value;if(el.id==='fdM'){P.master.vol=v;$('#fdMo').textContent=fDb(v)+'dB'}
+  else if(el.id==='mMstA'){P.master.mst=Object.assign({p:'natural',a:5},P.master.mst,{a:v});$('#mMstAo').textContent=v}
+  else if(el.id==='mMst'){P.master.mst=Object.assign({a:5},P.master.mst,{p:el.value});const r=$('#mMstA');if(r)r.disabled=el.value==='off'}
   else if(el.id==='mRoom'){P.master.room=el.value}
   else{const [kind,id]=el.id.split('_');const t=trk(id);if(!t)return;
     if(kind==='rv')t.rev=v;else if(kind==='eh')t.eq[2]=v;else if(kind==='em')t.eq[1]=v;else if(kind==='el')t.eq[0]=v;else if(kind==='pn')t.pan=v;else if(kind==='fd')t.vol=v;
     const o=document.getElementById(el.id+'o');if(o)o.textContent=kind==='rv'?Math.round(v*100):kind==='pn'?fPan(v):fDb(v)+(kind==='fd'?'dB':'')}
   syncChains();touch()});
-$('#strips').addEventListener('change',e=>{if(e.target.id==='mRoom'){P.master.room=e.target.value;syncChains();touch()}});
+$('#strips').addEventListener('change',e=>{if(e.target.id==='mRoom'){P.master.room=e.target.value;syncChains();touch()}
+  if(e.target.id==='mMst'){P.master.mst=Object.assign({a:5},P.master.mst,{p:e.target.value});const r=$('#mMstA');if(r)r.disabled=e.target.value==='off';syncChains();touch()}});
 $('#strips').addEventListener('dblclick',e=>{const el=e.target;if(el.type!=='range')return;pushUndo();el.value=el.id.startsWith('fd')?(el.id==='fdM'?0:-3):0;el.dispatchEvent(new Event('input',{bubbles:true}))});
 $('#strips').addEventListener('click',e=>{const b=e.target.closest('button[data-act]');if(!b)return;if(b.dataset.act==='autolevel'){autoLevelAll();return}const id=b.closest('.strip').dataset.id;trackAct(b.dataset.act,id);renderMixer()});
 function meters(){if(!ac)return;const buf=new Float32Array(256);const lv=an=>{an.getFloatTimeDomainData(buf);let p=0;for(let i=0;i<256;i++){const a=Math.abs(buf[i]);if(a>p)p=a}return p};
@@ -780,8 +797,8 @@ $('#cbClean').onclick=()=>cleanSheet();
 $('#cbScore').onclick=async()=>{const t=trk(selT);if(!t)return;const sg=segs(t)[segIdx(t)],c=sg&&sg.c;if(!c)return;await saveProject();
   const [a,b]=clipSpan(c,sg);const ts=Math.max(0,a-c.off),te=Math.max(ts+0.3,b-c.off);
   const q=new URLSearchParams({hapju:P.id,buf:c.buf,ts:ts.toFixed(3),te:te.toFixed(3),name:t.name,bpm:P.bpm,onbeat:0});
-  if(P.src&&P.src.songId)q.set('song',P.src.songId);location.href='../?'+q};
-$('#bScore').onclick=async()=>{await saveProject();location.href='../'+(P.src&&P.src.songId?'?song='+encodeURIComponent(P.src.songId):'')};
+  if(P.src&&P.src.songId)q.set('song',P.src.songId);if(EMBED){parent.postMessage({type:'hapju-score',q:q.toString()},location.origin);return}location.href='../?'+q};
+$('#bScore').onclick=async()=>{await saveProject();if(EMBED){parent.postMessage({type:'hapju-close'},location.origin);return}location.href='../'+(P.src&&P.src.songId?'?song='+encodeURIComponent(P.src.songId):'')};
 let gainUndo=true;$('#cbGain').addEventListener('pointerdown',()=>gainUndo=true);
 $('#cbGain').addEventListener('input',e=>{const t=trk(selT),c=takeOf(t);if(!c)return;if(gainUndo){pushUndo();gainUndo=false}c.gain=+e.target.value;$('#cbGainV').textContent=fDb(c.gain)+'dB';dirty=true;touch()});
 $('#cbDel').onclick=()=>{const t=trk(selT);if(!t)return;const k=t.pick[segIdx(t)];if(!t.takes[k])return;
@@ -1091,7 +1108,7 @@ boot();
  * 앱의 화면 이동(해시·history 라우터)은 그대로 둔다 — 그 기록은 브라우저가 알아서 돌아감.
  */
 (function () {
-  if (window.__backGuard) return;
+  if (window.__backGuard || window.top !== window) return; // 작곡 노트 안에 띄웠을 때는 바깥 화면이 뒤로 가기를 맡음
   window.__backGuard = 1;
   var KEY = '__bg', armed = false, last = 0, known = 0, skip = false;
   var H = history, _push = H.pushState, _rep = H.replaceState;
