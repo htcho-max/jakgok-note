@@ -112,6 +112,11 @@ textarea{width:100%;height:80px;font:12px ui-monospace,monospace;border:1px soli
 .hjbar{flex:none;display:flex;align-items:center;gap:10px;padding:6px 8px;border-bottom:1px solid #ddd;background:#f6f3ec}.hjbar b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #hjFrame{flex:1;border:0;width:100%}body.hj-open{overflow:hidden}
 #recBtn,#songsBtn{white-space:nowrap}
+header .ttl{flex:1;min-width:0}header .songTitle{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}header>.row{flex:none}
+@media (max-width:420px){header>.row button{padding-left:9px;padding-right:9px}}
+.shgrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.shgrid button{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;height:auto;padding:10px;white-space:normal}.shgrid button b{font-size:14px}.shgrid button span{font-size:11.5px;color:#7a746a}
+#printArea{display:none}
+@media print{body.printing>*:not(#printArea){display:none!important}body.printing #printArea{display:block!important}#printArea h1{font-size:20pt;text-align:center;margin:0 0 4pt}#printArea p{text-align:center;color:#555;margin:0 0 10pt}#printArea svg{width:100%;height:auto}#printArea .m-hit,#printArea .note-hit{display:none}@page{size:A4;margin:14mm}}
 .pedit{margin-top:6px;gap:6px;flex-wrap:wrap;align-items:center}.pedit .plab{font-size:13px;width:100%;color:#d2532b}
 .tipbox{background:#eef0ff;border:1px solid #d3d6fb;color:#2c2f8a;border-radius:10px;padding:8px 10px;font-size:13px;margin-bottom:8px;word-break:keep-all}
 .chordline{font-weight:600;font-size:13px;margin-bottom:6px;word-break:keep-all}
@@ -159,6 +164,7 @@ input.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
     </div>
     <div class="row" style="gap:6px;flex-wrap:nowrap">
       <button id="recBtn" title="이 곡으로 녹음·믹스">🎙 녹음</button>
+      <button id="shareBtn" aria-label="공유">📤</button>
       <button id="songsBtn">내 곡</button>
       <button id="menuBtn" aria-label="메뉴">⋯</button>
     </div>
@@ -187,6 +193,7 @@ input.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
     <button id="undoBtn" aria-label="되돌리기">↶</button>
   </div>
   <div class="menu row" id="menu">
+    <button id="shareBtn2" class="strong">📤 공유·내보내기</button>
     <button id="addM">＋ 커서 뒤에 마디</button>
     <button id="delM">－ 커서 마디 지우기</button>
     <button id="fixBtn2">마디 정리</button>
@@ -371,6 +378,22 @@ input.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
     <button id="sheetCancel">취소</button><button class="primary" id="sheetOk">확인</button>
   </div>
 </div>
+<div class="sheet-bg" id="shareBg"></div>
+<div class="sheet" id="shareSheet">
+  <h3>📤 공유·내보내기</h3>
+  <div class="muted" style="margin-bottom:8px">지금 곡을 다른 사람에게 보내거나 파일로 저장해요.</div>
+  <div class="shgrid">
+    <button id="shLink"><b>🔗 링크로 보내기</b><span>받는 사람이 열면 바로 악보·반주까지</span></button>
+    <button id="shPng"><b>🖼 악보 그림(PNG)</b><span>카톡·문자로 보기 좋게</span></button>
+    <button id="shPdf"><b>🖨 인쇄 · PDF</b><span>인쇄 화면에서 'PDF로 저장'</span></button>
+    <button id="shMp3"><b>🎵 곡 소리(MP3)</b><span>멜로디 + 지금 반주</span></button>
+    <button id="shXml"><b>📄 MusicXML</b><span>MuseScore 등에서 열기</span></button>
+    <button id="shMidi"><b>🎹 MIDI</b><span>멜로디·코드·베이스</span></button>
+  </div>
+  <div id="shOut" class="muted" style="margin-top:8px;word-break:break-all"></div>
+  <div class="row" style="margin-top:10px"><span style="flex:1"></span><button id="shClose">닫기</button></div>
+</div>
+<div id="printArea"></div>
 <div class="sheet-bg" id="xmlBg"></div>
 <div class="sheet" id="xmlSheet">
   <h3>MusicXML</h3>
@@ -1463,7 +1486,7 @@ document.getElementById('score').addEventListener('click',e=>{
 
 // 코드 편집 시트
 let sheetM=0, sheetPart=0;
-const SHEETS={xml:['xmlBg','xmlSheet'],chord:['sheetBg','sheet'],song:['songBg','songSheet'],fix:['fixBg','fixSheet']};
+const SHEETS={share:['shareBg','shareSheet'],xml:['xmlBg','xmlSheet'],chord:['sheetBg','sheet'],song:['songBg','songSheet'],fix:['fixBg','fixSheet']};
 function openSheet(which){ const [bg,sh]=SHEETS[which]; document.getElementById(bg).style.display='block'; requestAnimationFrame(()=>document.getElementById(sh).classList.add('open')); }
 function closeSheet(which){ const [bg,sh]=SHEETS[which]; document.getElementById(sh).classList.remove('open'); setTimeout(()=>document.getElementById(bg).style.display='none',200); }
 const in1=document.getElementById('sheetIn'), in2=document.getElementById('sheetIn2');
@@ -2659,7 +2682,7 @@ aEl('aClear').addEventListener('click',()=>{ try{ const w=sepWorker(); const h=e
 ['aMel','aGrid'].forEach(id=>aEl(id).addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; aEl(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); }));
 
 /* ================= 내 곡 (여러 곡 저장) ================= */
-const VERSION='0.17.0';
+const VERSION='0.18.0';
 const LIB_KEY='jakgok.songs.v1', CUR_KEY='jakgok.cur';
 let LIB={songs:{},deleted:{}};
 function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
@@ -2897,6 +2920,69 @@ async function fromHapju(q){
   }catch(err){ toast('합주 녹음을 열지 못했어요: '+(err.message||err)); }
 }
 
+/* ================= 공유 (0.18, BandLab 7) — 링크·악보 이미지·PDF·MP3 ================= */
+// 링크: 곡 데이터를 압축(deflate-raw)해 주소 # 뒤에 담음 → 서버 없이 열자마자 '내 곡'에 추가
+const b64u=u8=>{ let s=''; for(let i=0;i<u8.length;i+=0x8000) s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000)); return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); };
+const unb64u=s=>{ s=s.replace(/-/g,'+').replace(/_/g,'/'); while(s.length%4) s+='='; const b=atob(s); const u=new Uint8Array(b.length); for(let i=0;i<b.length;i++) u[i]=b.charCodeAt(i); return u; };
+async function zip(str){ const cs=new CompressionStream('deflate-raw'); const w=cs.writable.getWriter(); w.write(new TextEncoder().encode(str)); w.close(); return new Uint8Array(await new Response(cs.readable).arrayBuffer()); }
+async function unzip(u8){ const ds=new DecompressionStream('deflate-raw'); const w=ds.writable.getWriter(); w.write(u8); w.close(); return new TextDecoder().decode(await new Response(ds.readable).arrayBuffer()); }
+async function shareLink(){ save(); const sg=songFromState(); const o={v:1,t:sg.title,k:sg.keyIdx,b:sg.tempo,a:sg.acc,i:sg.inst,m:sg.measures,s:sg.sections};
+  const z=await zip(JSON.stringify(o)); return location.origin+location.pathname+'#s='+b64u(z); }
+async function openShared(h){ try{ const o=JSON.parse(await unzip(unb64u(h))); if(!o||!Array.isArray(o.m)) throw new Error('곡 정보가 없어요');
+    save(); const id=newId(); const sg={id,title:nextTitle((o.t||'받은 곡')+' (받은 곡)'),updated:Date.now(),keyIdx:o.k||0,tempo:o.b||96,acc:o.a||'block',inst:o.i||'piano',measures:o.m,sections:o.s||[]};
+    LIB.songs[id]=sg; applySong(sg); save(); toast(`'${sg.title}'을 내 곡에 추가했어요. ▶ 재생으로 들어 보세요`); }
+  catch(e){ toast('공유 링크를 열지 못했어요: '+(e.message||e)); } }
+// 파일 건네기: 공유 시트(되는 기기) → 안 되면 내려받기
+async function giveFile(file){ try{ if(navigator.canShare&&navigator.canShare({files:[file]})){ await navigator.share({files:[file],title:S.title}); return true; } }catch(e){ if(e.name==='AbortError') return false; }
+  return downloadFile(file.name,file,file.type); }
+// 악보 그림: 지금 악보 SVG를 그대로 PNG로 (음자리표 글꼴을 넣어 어느 기기에서나 같게)
+let MUSIC_FONT=null;
+async function musicFontCss(){ if(MUSIC_FONT!==null) return MUSIC_FONT; try{ const css=await (await fetch('https://fonts.googleapis.com/css2?family=Noto+Music')).text(); const u=(css.match(/url\((https:[^)]+)\)/)||[])[1];
+    const b=new Uint8Array(await (await fetch(u)).arrayBuffer()); MUSIC_FONT=`@font-face{font-family:'Noto Music';src:url(data:font/woff2;base64,${b64u(b).replace(/-/g,'+').replace(/_/g,'/')})}`; }catch(e){ MUSIC_FONT=''; } return MUSIC_FONT; }
+async function scorePng(scale=2){
+  const svg=document.getElementById('score'); const vb=svg.getAttribute('viewBox').split(' ').map(Number); const W=vb[2], Hs=vb[3];
+  const cl=svg.cloneNode(true); cl.querySelectorAll('.sel').forEach(x=>x.classList.remove('sel')); cl.querySelectorAll('.m-hit,.note-hit,.cursor,#cursor').forEach(x=>x.remove());
+  cl.setAttribute('xmlns','http://www.w3.org/2000/svg'); cl.setAttribute('width',W); cl.setAttribute('height',Hs); cl.removeAttribute('style');
+  const st=document.createElementNS('http://www.w3.org/2000/svg','style'); st.textContent=(await musicFontCss())+`text{font-family:'Noto Sans KR',sans-serif}`; cl.insertBefore(st,cl.firstChild);
+  let xml=new XMLSerializer().serializeToString(cl).replace(/var\(--paper\)/g,'#ffffff');
+  const img=new Image(); img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(xml); await img.decode();
+  const head=70, c=document.createElement('canvas'); c.width=Math.round(W*scale); c.height=Math.round((Hs+head+20)*scale); const g=c.getContext('2d'); g.scale(scale,scale);
+  g.fillStyle='#fff'; g.fillRect(0,0,W,Hs+head+20); g.fillStyle='#1f1d1a'; g.textAlign='center'; g.font='700 20px "Noto Sans KR",sans-serif'; g.fillText(S.title||'작곡 노트',W/2,32);
+  g.font='12px "Noto Sans KR",sans-serif'; g.fillStyle='#7a746a'; g.fillText(`${key().name} · ♩=${S.tempo} · ${S.measures.length}마디`,W/2,52); g.textAlign='right'; g.fillText('작곡 노트',W-10,Hs+head+12);
+  g.drawImage(img,0,head,W,Hs);
+  return await new Promise(r=>c.toBlob(b=>r(new File([b],`${(S.title||'악보').replace(/[\\/:*?"<>|]/g,'_')}.png`,{type:'image/png'})),'image/png')); }
+// 인쇄·PDF: 악보만 보이는 인쇄 화면(브라우저 '인쇄 → PDF로 저장')
+async function printScore(){ const box=document.getElementById('printArea'); const svg=document.getElementById('score').cloneNode(true); svg.removeAttribute('id'); svg.querySelectorAll('.sel').forEach(x=>x.classList.remove('sel')); svg.querySelectorAll('.m-hit,.note-hit').forEach(x=>x.remove());
+  svg.style.width='100%'; svg.style.height='auto'; box.innerHTML=''; const h=document.createElement('h1'); h.textContent=S.title||'작곡 노트'; const p=document.createElement('p'); p.textContent=`${key().name} · ♩=${S.tempo}`; box.append(h,p,svg);
+  document.body.classList.add('printing'); await sleep(50); window.print(); setTimeout(()=>document.body.classList.remove('printing'),500); }
+// 곡 소리(멜로디+반주) → MP3(인터넷으로 lamejs 받음, 안 되면 WAV)
+let lameP=null;
+function loadLame(){ if(window.lamejs) return Promise.resolve(); if(lameP) return lameP; lameP=new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://cdnjs.cloudflare.com/ajax/libs/lamejs/1.2.1/lame.min.js'; s.onload=()=>window.lamejs?res():rej(new Error('MP3 도구를 읽지 못했어요')); s.onerror=()=>{ lameP=null; rej(new Error('MP3 도구를 받지 못했어요')); }; document.head.appendChild(s); }); return lameP; }
+async function renderSongStereo(){ audio(); const ms=S.measures, acc=S.acc; await ensureInst([S.inst,...accInsts(acc)]);
+  const e=60/S.tempo/2; let T=0; ms.forEach(m=>T+=mlenOf(m)); const SR=44100; const oc=new OfflineAudioContext(2,Math.ceil((T*e+2.5)*SR),SR);
+  const kA=AC,kM=master; AC=oc; newMaster(); try{ scheduleSong(ms,0.05,e,acc,true); } finally{ AC=kA; master=kM; }
+  const r=await oc.startRendering(); const L=r.getChannelData(0), R=r.getChannelData(1); let pk=0; for(let i=0;i<L.length;i++) pk=Math.max(pk,Math.abs(L[i]),Math.abs(R[i])); const g=pk>1e-4?0.89/pk:1; for(let i=0;i<L.length;i++){ L[i]*=g; R[i]*=g; } return {L,R,sr:SR}; }
+async function songAudioFile(){ const {L,R,sr}=await renderSongStereo(); const base=(S.title||'곡').replace(/[\\/:*?"<>|]/g,'_');
+  try{ await loadLame(); const enc=new lamejs.Mp3Encoder(2,sr,160), B=1152*16, out=[], l=new Int16Array(B), r=new Int16Array(B);
+    for(let i=0,k=0;i<L.length;i+=B,k++){ const m=Math.min(B,L.length-i); for(let j=0;j<m;j++){ l[j]=Math.max(-32768,Math.min(32767,L[i+j]*32767)); r[j]=Math.max(-32768,Math.min(32767,R[i+j]*32767)); }
+      const mp=enc.encodeBuffer(m<B?l.subarray(0,m):l,m<B?r.subarray(0,m):r); if(mp.length) out.push(new Uint8Array(mp)); if(k%8===7) await sleep(0); }
+    const f=enc.flush(); if(f.length) out.push(new Uint8Array(f)); return new File(out,base+'.mp3',{type:'audio/mpeg'}); }
+  catch(e){ const mono=new Float32Array(L.length); for(let i=0;i<L.length;i++) mono[i]=(L[i]+R[i])/2; toast('MP3 도구를 못 받아 WAV로 만들었어요'); return new File([encodeWav(mono,sr)],base+'.wav',{type:'audio/wav'}); } }
+function openShareSheet(){ save(); document.getElementById('shOut').textContent=''; openSheet('share'); }
+(function initShare(){ const Q=id=>document.getElementById(id), out=Q('shOut'); const busy=async(b,txt,fn)=>{ const t=b.textContent; b.disabled=true; b.textContent=txt; try{ await fn(); }catch(e){ out.textContent='문제가 생겼어요: '+(e.message||e); } finally{ b.disabled=false; b.textContent=t; } };
+  Q('shareBtn').addEventListener('click',openShareSheet); Q('shareBtn2').addEventListener('click',openShareSheet);
+  Q('shClose').addEventListener('click',()=>closeSheet('share')); Q('shareBg').addEventListener('click',()=>closeSheet('share'));
+  Q('shLink').addEventListener('click',e=>busy(e.target,'만드는 중…',async()=>{ const url=await shareLink(); out.innerHTML=''; const i=document.createElement('input'); i.value=url; i.readOnly=true; i.style.width='100%'; out.appendChild(i);
+    const n=document.createElement('div'); n.className='muted'; n.textContent=`링크 길이 ${url.length}자 · 받는 사람이 열면 그 기기 '내 곡'에 추가돼요(서버에 올리지 않아요)`; out.appendChild(n);
+    try{ if(navigator.share){ await navigator.share({title:S.title,text:`작곡 노트 — ${S.title}`,url}); return; } }catch(e2){ if(e2.name==='AbortError') return; }
+    try{ await navigator.clipboard.writeText(url); toast('링크를 복사했어요'); }catch(e3){ i.select(); } }));
+  Q('shPng').addEventListener('click',e=>busy(e.target,'그리는 중…',async()=>{ const f=await scorePng(); out.textContent=`${f.name} · ${(f.size/1024).toFixed(0)}KB`; await giveFile(f); }));
+  Q('shPdf').addEventListener('click',()=>{ closeSheet('share'); setTimeout(printScore,250); });
+  Q('shMp3').addEventListener('click',e=>busy(e.target,'소리 만드는 중…',async()=>{ const f=await songAudioFile(); out.textContent=`${f.name} · ${(f.size/1048576).toFixed(1)}MB`; await giveFile(f); }));
+  Q('shXml').addEventListener('click',()=>{ const f=new File([toMusicXML()],`${(S.title||'악보').replace(/[\\/:*?"<>|]/g,'_')}.musicxml`,{type:'application/vnd.recordare.musicxml+xml'}); giveFile(f); });
+  Q('shMidi').addEventListener('click',()=>{ const f=new File([toMidi()],`${(S.title||'곡').replace(/[\\/:*?"<>|]/g,'_')}.mid`,{type:'audio/midi'}); giveFile(f); });
+})();
+
 /* ================= MIDI 내보내기 ================= */
 function toMidi(){
   const k=key(), PPQ=480, E=PPQ/2;
@@ -3015,7 +3101,8 @@ setInterval(()=>{ if(SYNC.code&&document.visibilityState==='visible'&&Date.now()
   { const q=new URLSearchParams(location.search);
     if(q.get('song')&&LIB.songs[q.get('song')]) openSong(q.get('song'));
     if(q.get('hapju')&&q.get('buf')) setTimeout(()=>fromHapju(q),300);
-    if(q.toString()) history.replaceState(null,'',location.pathname); }
+    if(q.toString()) history.replaceState(null,'',location.pathname);
+    const hm=location.hash.match(/^#s=([A-Za-z0-9_-]+)/); if(hm){ history.replaceState(null,'',location.pathname); setTimeout(()=>openShared(hm[1]),200); } }
   renderKmode();
   setOffline(); registerSW();
   if(SYNC.code) setTimeout(()=>syncNow(),800);
