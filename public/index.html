@@ -220,7 +220,7 @@ input.active{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
     <button id="midiBtn">MIDI 저장</button>
     <button id="bassClrBtn">베이스 파트 지우기</button>
     <button id="hapjuBtn" class="strong">🎻 합주하기</button>
-    <span class="muted" style="width:100%">악기 샘플: FluidR3_GM 사운드폰트 (Frank Wen, <a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>)</span>
+    <span class="muted" style="width:100%">악기 샘플: 피아노·드럼 = <a href="https://github.com/sgossner/VCSL" target="_blank" rel="noopener">VCSL</a> (Versilian Studios, CC0) · 그 밖의 악기 = MusyngKite 사운드폰트 (<a href="https://github.com/gleitz/midi-js-soundfonts" target="_blank" rel="noopener">gleitz/midi-js-soundfonts</a>, <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener">CC BY-SA 3.0</a>)</span>
     <span class="muted" style="width:100%">소리 나누기: Meta HTDemucs · demucs-web(timcsy) · ONNX Runtime Web — 모두 MIT</span>
   </div>
 
@@ -1032,53 +1032,54 @@ function audio(){
   if(AC.state==='suspended') AC.resume(); return AC;
 }
 const freq=m=>440*Math.pow(2,(m-69)/12);
-// 샘플 악기 (FluidR3 GM 사운드폰트에서 추출한 음)
+// 샘플 악기 (0.24: 피아노 = VCSL Steinway B 세기 3단계(CC0), 그 밖 = MusyngKite 사운드폰트(CC BY-SA 3.0), 드럼 = VCSL(CC0)+합성 킥)
 const INSTR={ // sus: 길게 끄는 악기(루프), vol: 멜로디 크기, pan: 좌우, rev: 울림, atk: 시작 시간, rel: 끝 꼬리
-  piano:{name:'피아노',keys:[36,39,42,45,48,51,54,57,60,63,66,69,72,75,78,81,84,87,90,93,96],vol:1.5,pan:0,rev:0.16,rel:0.07},
-  epiano:{name:'일렉 피아노',keys:[36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96],vol:0.35,pan:-0.08,rev:0.18,rel:0.08},
-  violin:{name:'바이올린',keys:[55, 58, 61, 64, 67, 70, 73, 76, 79, 82, 85, 88, 91, 94, 97, 100],sus:1,vol:0.37,pan:0.12,rev:0.26,atk:0.07},
-  cello:{name:'첼로',keys:[36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75],sus:1,vol:0.49,pan:-0.18,rev:0.24,atk:0.07},
-  flute:{name:'플루트',keys:[60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96],sus:1,vol:0.32,pan:0.08,rev:0.24,atk:0.05},
-  clarinet:{name:'클라리넷',keys:[50, 53, 56, 59, 62, 65, 68, 71, 74, 77, 80, 83, 86, 89],sus:1,vol:0.25,pan:0.05,rev:0.22,atk:0.04},
-  oboe:{name:'오보에',keys:[58, 61, 64, 67, 70, 73, 76, 79, 82, 85, 88, 91],sus:1,vol:0.32,pan:0.05,rev:0.22,atk:0.04},
-  sax:{name:'알토 색소폰',keys:[49, 52, 55, 58, 61, 64, 67, 70, 73, 76, 79],sus:1,vol:0.28,pan:0.1,rev:0.2,atk:0.04},
-  trumpet:{name:'트럼펫',keys:[55, 58, 61, 64, 67, 70, 73, 76, 79, 82],sus:1,vol:0.42,pan:0.12,rev:0.22,atk:0.03},
-  nylon:{name:'나일론 기타',keys:[40, 43, 46, 49, 52, 55, 58, 61, 64, 67, 70, 73, 76, 79, 82],vol:0.74,pan:-0.12,rev:0.16,rel:0.09},
-  steel:{name:'통기타',keys:[40, 43, 46, 49, 52, 55, 58, 61, 64, 67, 70, 73, 76, 79, 82],vol:0.62,pan:-0.22,rev:0.15,rel:0.09},
-  eguitar:{name:'일렉 기타',keys:[40, 43, 46, 49, 52, 55, 58, 61, 64, 67, 70, 73, 76, 79, 82, 85],vol:0.66,pan:0.25,rev:0.18,rel:0.08},
-  dist:{name:'록 기타',keys:[40, 43, 46, 49, 52, 55, 58, 61, 64, 67, 70, 73, 76],vol:0.45,pan:0.3,rev:0.12,rel:0.06},
-  vibes:{name:'비브라폰',keys:[53, 56, 59, 62, 65, 68, 71, 74, 77, 80, 83, 86, 89],vol:0.83,pan:0.15,rev:0.25,rel:0.25},
-  organ:{name:'오르간',keys:[36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96],sus:1,vol:0.47,pan:-0.1,rev:0.2,atk:0.01},
-  harp:{name:'하프',keys:[36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96],vol:0.68,pan:-0.15,rev:0.28,rel:0.2},
-  harmonica:{name:'하모니카',keys:[60, 63, 66, 69, 72, 75, 78, 81, 84],sus:1,vol:0.51,pan:0.1,rev:0.18,atk:0.03},
-  musicbox:{name:'뮤직박스',keys:[60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96],vol:0.6,pan:0.1,rev:0.3,rel:0.3},
-  strings:{name:'스트링',keys:[36,40,44,48,52,56,60,64,68,72,76,80,84],sus:1,vol:0.55,pan:-0.1,rev:0.3,atk:0.09},
-  choir:{name:'합창',keys:[40,44,48,52,56,60,64,68,72,76,80,84],sus:1,vol:0.52,pan:0,rev:0.32,atk:0.09},
-  upright:{name:'콘트라베이스',keys:[28, 32, 36, 40, 44, 48, 52, 56, 60],vol:0.9,pan:0,rev:0.08,rel:0.06},
-  ebass:{name:'일렉 베이스',keys:[28, 32, 36, 40, 44, 48, 52, 56, 60],vol:0.8,pan:0,rev:0.05,rel:0.05},
-  synbass:{name:'신스 베이스',keys:[28, 32, 36, 40, 44, 48, 52, 56, 60],vol:0.7,pan:0,rev:0.05,rel:0.04},
-  warmpad:{name:'따뜻한 패드',keys:[36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84],sus:1,vol:0.35,pan:0,rev:0.35,atk:0.25},
+  piano:{name:'피아노',keys:[36,40,44,48,52,56,60,64,68,72,76,80,84,88,92,96],vl:3,len:6,vol:1.5,sg:0.282,pan:0,rev:0.16,rel:0.07},
+  epiano:{name:'일렉 피아노',keys:[36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96],vol:0.35,sg:1.335,pan:-0.08,rev:0.18,rel:0.08},
+  violin:{name:'바이올린',keys:[55, 58, 61, 64, 67, 70, 73, 76, 79, 82, 85, 88, 91, 94, 97, 100],sus:1,vol:0.37,sg:3.307,pan:0.12,rev:0.26,atk:0.07},
+  cello:{name:'첼로',keys:[36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75],sus:1,vol:0.49,sg:1.673,pan:-0.18,rev:0.24,atk:0.07},
+  flute:{name:'플루트',keys:[60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96],sus:1,vol:0.32,sg:1.734,pan:0.08,rev:0.24,atk:0.05},
+  clarinet:{name:'클라리넷',keys:[50, 53, 56, 59, 62, 65, 68, 71, 74, 77, 80, 83, 86, 89],sus:1,vol:0.25,sg:1.506,pan:0.05,rev:0.22,atk:0.04},
+  oboe:{name:'오보에',keys:[58, 61, 64, 67, 70, 73, 76, 79, 82, 85, 88, 91],sus:1,vol:0.32,sg:2.685,pan:0.05,rev:0.22,atk:0.04},
+  sax:{name:'알토 색소폰',keys:[49, 52, 55, 58, 61, 64, 67, 70, 73, 76, 79],sus:1,vol:0.28,sg:1.362,pan:0.1,rev:0.2,atk:0.04},
+  trumpet:{name:'트럼펫',keys:[55, 58, 61, 64, 67, 70, 73, 76, 79, 82],sus:1,vol:0.42,sg:1.444,pan:0.12,rev:0.22,atk:0.03},
+  nylon:{name:'나일론 기타',keys:[40, 43, 46, 49, 52, 55, 58, 61, 64, 67, 70, 73, 76, 79, 82],vol:0.74,sg:1.433,pan:-0.12,rev:0.16,rel:0.09},
+  steel:{name:'통기타',keys:[40, 43, 46, 49, 52, 55, 58, 61, 64, 67, 70, 73, 76, 79, 82],vol:0.62,sg:1.331,pan:-0.22,rev:0.15,rel:0.09},
+  eguitar:{name:'일렉 기타',keys:[40, 43, 46, 49, 52, 55, 58, 61, 64, 67, 70, 73, 76, 79, 82, 85],vol:0.66,sg:1.438,pan:0.25,rev:0.18,rel:0.08},
+  dist:{name:'록 기타',keys:[40, 43, 46, 49, 52, 55, 58, 61, 64, 67, 70, 73, 76],vol:0.45,sg:1.271,pan:0.3,rev:0.12,rel:0.06},
+  vibes:{name:'비브라폰',keys:[53, 56, 59, 62, 65, 68, 71, 74, 77, 80, 83, 86, 89],vol:0.83,sg:1.100,pan:0.15,rev:0.25,rel:0.25},
+  organ:{name:'오르간',keys:[36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96],sus:1,vol:0.47,sg:1.782,pan:-0.1,rev:0.2,atk:0.01},
+  harp:{name:'하프',keys:[36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96],vol:0.68,sg:1.540,pan:-0.15,rev:0.28,rel:0.2},
+  harmonica:{name:'하모니카',keys:[60, 63, 66, 69, 72, 75, 78, 81, 84],sus:1,vol:0.51,sg:0.877,pan:0.1,rev:0.18,atk:0.03},
+  musicbox:{name:'뮤직박스',keys:[60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96],vol:0.6,sg:2.090,pan:0.1,rev:0.3,rel:0.3},
+  strings:{name:'스트링',keys:[36,40,44,48,52,56,60,64,68,72,76,80,84],sus:1,vol:0.55,sg:0.784,pan:-0.1,rev:0.3,atk:0.09},
+  choir:{name:'합창',keys:[40,44,48,52,56,60,64,68,72,76,80,84],sus:1,vol:0.52,sg:1.448,pan:0,rev:0.32,atk:0.09},
+  upright:{name:'콘트라베이스',keys:[28, 32, 36, 40, 44, 48, 52, 56, 60],vol:0.9,sg:1.121,pan:0,rev:0.08,rel:0.06},
+  ebass:{name:'일렉 베이스',keys:[28, 32, 36, 40, 44, 48, 52, 56, 60],vol:0.8,sg:0.542,pan:0,rev:0.05,rel:0.05},
+  synbass:{name:'신스 베이스',keys:[28, 32, 36, 40, 44, 48, 52, 56, 60],vol:0.7,sg:1.052,pan:0,rev:0.05,rel:0.04},
+  warmpad:{name:'따뜻한 패드',keys:[36, 40, 44, 48, 52, 56, 60, 64, 68, 72, 76, 80, 84],sus:1,vol:0.35,sg:0.490,pan:0,rev:0.35,atk:0.25},
 };
 const MELODY_INSTS=['piano','epiano','violin','cello','flute','clarinet','oboe','sax','trumpet','nylon','steel','eguitar','vibes','harp','organ','harmonica','musicbox','strings','choir'];
 const SAMPLE_KEYS=Object.fromEntries(Object.entries(INSTR).map(([k,v])=>[k,v.keys]));
-const BUF={}, LOADING={};
+const BUF={}, LOADING={}, BUFV={};
 function decode(ab){ return new Promise((res,rej)=>{ try{ const p=AC.decodeAudioData(ab,res,rej); if(p&&p.then) p.then(res,rej);}catch(e){rej(e);} }); }
 function loadInst(name){
   if(LOADING[name]) return LOADING[name];
-  LOADING[name]=Promise.all(SAMPLE_KEYS[name].map(async m=>{ const r=await fetch(`samples/${name}-${m}.mp3`); if(!r.ok) throw new Error('fetch'); return [m,await decode(await r.arrayBuffer())]; }))
-    .then(arr=>{ BUF[name]=Object.fromEntries(arr); return true; })
+  const VL=(INSTR[name]&&INSTR[name].vl)||0, vs=VL?Array.from({length:VL},(_,i)=>i+1):[0];
+  LOADING[name]=Promise.all(vs.flatMap(v=>SAMPLE_KEYS[name].map(async m=>{ const r=await fetch(`samples/${name}-${m}${v?'-v'+v:''}.mp3`); if(!r.ok) throw new Error('fetch'); return [v,m,await decode(await r.arrayBuffer())]; })))
+    .then(arr=>{ const L={}; arr.forEach(([v,m,b])=>{ (L[v]=L[v]||{})[m]=b; }); BUFV[name]=L; BUF[name]=VL?L[Math.min(2,VL)]:L[0]; return true; })
     .catch(()=>{ BUF[name]=null; return false; });
   return LOADING[name];
 }
 async function ensureInst(names){
   const need=names.filter(n=>n!=='synth'&&!(n in BUF));
-  if(!need.length) return;
+  if(!need.length){ if(!KIT) await loadKit(); return; }
   const lab=document.getElementById('loadLab'); lab.textContent='악기 불러오는 중…';
-  await Promise.all(need.map(loadInst)); lab.textContent='';
+  await Promise.all([...need.map(loadInst),loadKit()]); lab.textContent='';
   if(need.some(n=>BUF[n]===null)) toast('샘플을 불러오지 못해 기본 신스 소리로 재생해요');
 }
 // 0.22 파트별 소리·셈여림: scheduleSong 동안 GAINF(시각, 파트)를 곱함
-let PART=null, MIXON=false, GAINF=()=>1;
+let PART=null, MIXON=false, GAINF=()=>1, DYNF=()=>1;
 const PARTS=[['mel','멜로디'],['acc','반주'],['bass','베이스'],['drum','드럼']];
 S.mix=(()=>{ try{ const o=JSON.parse(localStorage.getItem('jakgok.mix')||'null'); if(o&&o.v) return o; }catch(e){} return {v:{mel:1,acc:1,bass:1,drum:1},mute:{}}; })();
 function mixG(part){ return S.mix.mute[part]?0:(S.mix.v[part]??1); }
@@ -1095,16 +1096,19 @@ function dynAt(pts,a){ let v=1; for(let i=0;i<pts.length;i++){ const p=pts[i]; i
 let BANDX=1, SKIPBASS=false, CUT_T=0; // CUT_T: 중간부터 재생할 때 이보다 앞선 소리는 건너뜀(걸쳐 있는 긴 음은 잘라서)
 function cutAt(t,dur){ if(!CUT_T||t>=CUT_T-0.002) return [t,dur]; if(t+dur>CUT_T+0.15) return [CUT_T,dur-(CUT_T-t)]; return null; } // 밴드 반주 크기(스타일마다 멜로디와 균형 맞춤), 베이스 파트가 있으면 반주 베이스는 쉼
 const BASS_INSTS=new Set(['upright','ebass','synbass','cello']);
-function sampleNote(inst,midi,t,dur,vol){ { const c=cutAt(t,dur); if(!c) return; [t,dur]=c; } if(SKIPBASS&&BANDX!==1&&BASS_INSTS.has(inst)&&inst!=='cello') return; vol*=BANDX*GAINF(t,PART||(BASS_INSTS.has(inst)&&inst!=='cello'?'bass':'acc')); if(vol<=1e-5) return;
+function sampleNote(inst,midi,t,dur,vol){ { const c=cutAt(t,dur); if(!c) return; [t,dur]=c; } if(SKIPBASS&&BANDX!==1&&BASS_INSTS.has(inst)&&inst!=='cello') return; vol*=((INSTR[inst]||{}).sg||1)*BANDX*GAINF(t,PART||(BASS_INSTS.has(inst)&&inst!=='cello'?'bass':'acc')); if(vol<=1e-5) return;
   const set=BUF[inst], I=INSTR[inst]||INSTR.piano; if(!set){ I.sus?pad(midi,t,dur,vol*0.08):pluck(midi,t,dur,vol*0.3); return; }
-  const keys=SAMPLE_KEYS[inst]; const k=keys.reduce((a,b)=>Math.abs(b-midi)<Math.abs(a-midi)?b:a); if(!set[k]) return;
+  const keys=SAMPLE_KEYS[inst]; const k=keys.reduce((a,b)=>Math.abs(b-midi)<Math.abs(a-midi)?b:a);
+  // 0.24 세기: 셈여림(DYNF)으로 정함(파트 믹서는 크기만) → 피아노는 세기별 샘플(여림·보통·셈), 다른 악기는 여릴수록 고음을 덜어 부드럽게
+  const lev=DYNF(t), LV=BUFV[inst];
+  let buf=set[k]; if(I.vl&&LV){ const v=lev<0.7?1:lev<1.12?2:3; buf=(LV[Math.min(v,I.vl)]||set)[k]||set[k]; } if(!buf) return;
   t=Math.max(t,AC.currentTime);
-  const src=AC.createBufferSource(); src.buffer=set[k]; src.playbackRate.value=Math.pow(2,(midi-k)/12);
-  const g=AC.createGain(); src.connect(g); g.connect(chan(inst));
+  const src=AC.createBufferSource(); src.buffer=buf; src.playbackRate.value=Math.pow(2,(midi-k)/12);
+  const g=AC.createGain(); let head=src; if(!I.vl&&lev<0.95){ const f=AC.createBiquadFilter(); f.type='lowpass'; f.frequency.value=1400*Math.pow(2,Math.max(0,lev-0.35)/0.6*3.4); f.Q.value=0.5; src.connect(f); head=f; } head.connect(g); g.connect(chan(inst));
   const end=t+Math.max(0.1,dur);
   if(I.sus){ src.loop=true; src.loopStart=0.9; src.loopEnd=2.3; const a=I.atk||0.08;
     g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+a); g.gain.setValueAtTime(vol,Math.max(end,t+a)); g.gain.setTargetAtTime(0.0001,Math.max(end,t+a),0.12); src.start(t); src.stop(Math.max(end,t+a)+0.8); }
-  else { const r=I.rel||0.07; g.gain.setValueAtTime(vol,t); g.gain.setValueAtTime(vol,end); g.gain.setTargetAtTime(0.0001,end,r); src.start(t); src.stop(Math.min(end+r*8+0.1,t+3.2)); }
+  else { const r=I.rel||0.07, mx=(I.len||3.1)+0.1; g.gain.setValueAtTime(vol,t); g.gain.setValueAtTime(vol,end); g.gain.setTargetAtTime(0.0001,end,r); src.start(t); src.stop(Math.min(end+r*8+0.1,t+mx)); }
 }
 /* ---------- 합성 드럼 (0.14) — 샘플 없이 계산으로 만든 소리, 컨텍스트마다 한 번 ---------- */
 function makeDrums(ctx){ const sr=ctx.sampleRate, out={};
@@ -1123,9 +1127,17 @@ function makeDrums(ctx){ const sr=ctx.sampleRate, out={};
   mk('crash',2.0,(t,st)=>hp(st,N())*Math.exp(-t/0.7)*(t<0.004?t/0.004:1));
   return out; }
 const DRUM_VOL={kick:1,snare:0.75,hat:0.32,ohat:0.3,clap:0.6,rim:0.45,shaker:0.3,ride:0.32,tom:0.7,crash:0.35};
-function drum(name,t,vel=1){ if(CUT_T&&t<CUT_T-0.002) return; if(!AC.__drums) AC.__drums=makeDrums(AC); const b=AC.__drums[name]; if(!b) return; t=Math.max(t,AC.currentTime);
+// 0.24 실제 드럼 샘플(VCSL, CC0): 스네어·하이햇은 세기 4단계, 킥은 합성 그대로. 못 불러오면 합성 드럼
+const KIT_FILES={snare:4,hat:4,ohat:1,tom:2,rim:1,crash:1,ride:1,clap:2,shaker:1}, KIT_CAL={snare:0.9,hat:0.85,ohat:0.75,tom:0.85,rim:0.8,crash:0.55,ride:0.6,clap:0.75,shaker:0.9};
+let KIT=null, KITL=null;
+function loadKit(){ if(KITL) return KITL; KITL=Promise.all(Object.entries(KIT_FILES).flatMap(([n,c])=>Array.from({length:c},async(_,i)=>{ const r=await fetch(`samples/drum-${n}-${i+1}.mp3`); if(!r.ok) throw 0; return [n,i,await decode(await r.arrayBuffer())]; })))
+  .then(arr=>{ const K={}; arr.forEach(([n,i,b])=>{ (K[n]=K[n]||[])[i]=b; }); KIT=K; return true; }).catch(()=>{ KIT=null; return false; }); return KITL; }
+function drum(name,t,vel=1){ if(CUT_T&&t<CUT_T-0.002) return; if(!AC.__drums) AC.__drums=makeDrums(AC); t=Math.max(t,AC.currentTime);
   if(!INSTR.__drums) INSTR.__drums={pan:0,rev:0.07};
-  const src=AC.createBufferSource(); src.buffer=b; const g=AC.createGain(); g.gain.value=DRUM_VOL[name]*vel*0.11*BANDX*GAINF(t,'drum'); src.connect(g); g.connect(chan('__drums')); src.start(t); }
+  let b=AC.__drums[name], cal=1; const L=KIT&&KIT[name];
+  if(L&&L.length){ const lv=vel*DYNF(t); let i; if(name==='clap'||L.length===2&&name!=='tom') i=Math.random()<0.5?0:1; else i=Math.max(0,Math.min(L.length-1,Math.floor((lv-0.3)/1.0*L.length))); b=L[i]||L[0]; cal=KIT_CAL[name]||0.8; }
+  if(!b) return;
+  const src=AC.createBufferSource(); src.buffer=b; if(L) src.playbackRate.value=1+(Math.random()-0.5)*0.02; const g=AC.createGain(); g.gain.value=DRUM_VOL[name]*vel*0.11*cal*BANDX*GAINF(t,'drum'); src.connect(g); g.connect(chan('__drums')); src.start(t); }
 function pluck(midi,t,dur,vol=0.22){ { const c=cutAt(t,dur); if(!c) return; [t,dur]=c; }
   const g=AC.createGain(); g.connect(master);
   const o1=AC.createOscillator(), o2=AC.createOscillator(), g2=AC.createGain();
@@ -1268,8 +1280,8 @@ function flatNotes(measures,starts){
 let playState=null;
 // 곡을 소리로 예약 (melody=false면 반주만) — 실시간 재생과 합주용 오프라인 렌더가 같이 씀
 function scheduleSong(measures,t0,e,acc,melody=true){
-  const DP=dynCurve(measures); GAINF=(t,part)=>(MIXON?mixG(part):1)*(DP?dynAt(DP,Math.max(0,(t-t0)/e+0.02)):1);
-  try{ return scheduleSong0(measures,t0,e,acc,melody); } finally{ GAINF=()=>1; PART=null; } }
+  const DP=dynCurve(measures); DYNF=t=>DP?dynAt(DP,Math.max(0,(t-t0)/e+0.02)):1; GAINF=(t,part)=>(MIXON?mixG(part):1)*DYNF(t);
+  try{ return scheduleSong0(measures,t0,e,acc,melody); } finally{ GAINF=()=>1; DYNF=()=>1; PART=null; } }
 function scheduleSong0(measures,t0,e,acc,melody){
   const events=[]; const V=acc==='satb'?satbVoicing(measures,key()):null; SKIPBASS=false;
   const starts=[]; let T=0; measures.forEach(ms=>{ starts.push(T); T+=mlenOf(ms); });
@@ -2375,7 +2387,7 @@ function noteOn(midi){
   const g=AC.createGain(); g.connect(inst==='synth'?master:chan(inst));
   if(set){ const keys=SAMPLE_KEYS[inst]; const k=keys.reduce((a,b)=>Math.abs(b-midi)<Math.abs(a-midi)?b:a);
     const src=AC.createBufferSource(); src.buffer=set[k]; src.playbackRate.value=Math.pow(2,(midi-k)/12); src.connect(g);
-    const II=INSTR[inst]||INSTR.piano; if(II.sus){ src.loop=true; src.loopStart=0.9; src.loopEnd=2.3; g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(II.vol,t+0.06); } else g.gain.setValueAtTime(II.vol*0.95,t);
+    const II=INSTR[inst]||INSTR.piano; const vv=II.vol*(II.sg||1); if(II.sus){ src.loop=true; src.loopStart=0.9; src.loopEnd=2.3; g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vv,t+0.06); } else g.gain.setValueAtTime(vv*0.95,t);
     src.start(t); return {stop(){ const n=AC.currentTime; g.gain.cancelScheduledValues(n); g.gain.setValueAtTime(g.gain.value,n); g.gain.setTargetAtTime(0.0001,n,inst==='piano'?0.06:0.12); try{src.stop(n+0.8);}catch(e){} }}; }
   if(inst!=='synth') loadInst(inst);
   const o=AC.createOscillator(); o.type='triangle'; o.frequency.value=freq(midi); o.connect(g);
@@ -2994,7 +3006,7 @@ aEl('aClear').addEventListener('click',()=>{ try{ const w=sepWorker(); const h=e
 ['aMel','aGrid'].forEach(id=>aEl(id).addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; aEl(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b)); }));
 
 /* ================= 내 곡 (여러 곡 저장) ================= */
-const VERSION='0.23.0';
+const VERSION='0.24.0';
 const LIB_KEY='jakgok.songs.v1', CUR_KEY='jakgok.cur';
 let LIB={songs:{},deleted:{}};
 function lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }

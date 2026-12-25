@@ -22,7 +22,7 @@
 ```
 public/
   index.html            앱 전체 (HTML·CSS·JS 한 파일)
-  samples/*.mp3         악기 샘플 (FluidR3 GM 사운드폰트에서 추출)
+  samples/*.mp3         악기 샘플 (VCSL·MusyngKite)
   sep-worker.js         소리 나누기 워커 (onnxruntime-web은 jsDelivr, 모델은 Hugging Face에서 처음 한 번 받아 Cache API에 저장)
   vendor/demucs-web/    demucs-web 소스(MIT)
   sw.js                 서비스 워커 (오프라인, 캐시 이름 = 버전)
@@ -70,6 +70,6 @@ npx wrangler pages dev public --d1 DB          # 동기화 API까지
 
 ## 샘플 출처
 
-악기 샘플(피아노·현악·관악·기타·베이스 등 24가지, 0.14부터 확장)은 Frank Wen의 FluidR3_GM 사운드폰트를 [gleitz/midi-js-soundfonts](https://github.com/gleitz/midi-js-soundfonts)가 mp3로 바꾼 것에서 일부를 추출했어요. 라이선스: [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+악기 샘플(0.24부터): 피아노(Steinway B, 세기 3단계)와 드럼(스네어·하이햇·탐·심벌·클랩·셰이커)은 Versilian Studios의 [VCSL](https://github.com/sgossner/VCSL) — [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). 그 밖의 악기는 MusyngKite 사운드폰트를 [gleitz/midi-js-soundfonts](https://github.com/gleitz/midi-js-soundfonts)가 mp3로 바꾼 것에서 일부를 골라 음량을 고르게 다시 저장한 것 — [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) (이 samples/ 안의 MusyngKite 파생 파일도 같은 라이선스). 킥 드럼·울림은 합성.
 
 드럼 소리는 샘플 없이 코드로 합성해요(킥·스네어·하이햇·클랩·림·셰이커·라이드·탐·크래시). 울림(리버브)도 합성 공간 응답이에요.
